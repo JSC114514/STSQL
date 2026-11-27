@@ -1,0 +1,35 @@
+# Environments, local tool caches and compiled files
+.venv/
+.tools/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Calibration database, videos, publication links and temporary imports
+data/safetraj.duckdb
+data/videos/
+data/releases/
+data/current
+data/calibration.json
+data/.ingest.lock
+data/.ingest-*/
+*.duckdb.wal
+libero_*_no_noops/
+*.tfrecord-*
+
+# Job logs and site-specific copies of the Slurm template
+logs/
+*.log
+slurm-*.out
+scripts/calibrate.sbatch
+
+# Private local settings
+.env
+.env.*
+!.env.example
+.aws/
+.codex/
+.agents/

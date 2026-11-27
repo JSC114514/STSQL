@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+#SBATCH --job-name=safetraj-v0
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=6G
+#SBATCH --time=00:45:00
+#SBATCH --output=logs/job-%j.log
+# 从仓库根目录提交；Slurm 在脚本运行前打开输出文件，须先创建 logs/。
+# 通过 sbatch 的命令行选项指定本站的 CPU 分区、账号或 QOS。
+set -euo pipefail
+cd "${SLURM_SUBMIT_DIR:?Submit from the repository root}"
+: "${SAFETRAJ_RLDS_DIR:?Set SAFETRAJ_RLDS_DIR to the parent of the four LIBERO suites}"
+source scripts/runtime.sh
+export CUDA_VISIBLE_DEVICES=""
+out="$ROOT/logs/$SLURM_JOB_ID"
+mkdir -p "$out"
+echo "CPU calibration and acceptance job $SLURM_JOB_ID on $(hostname)"
+bash scripts/bootstrap.sh
+.venv/bin/python -m pip freeze --local > "$out/python-lock.txt"
+if [[ ! -s data/calibration.json ]]; then
+    .venv/bin/python -m safetraj.ingest --per-suite 2
+fi
+.venv/bin/python - <<'PY'
+import json
+from pathlib import Path
+report=json.loads(Path("data/calibration.json").read_text())
+assert report["per_suite"]==2 and report["totals"]["episodes"]==8 and report["totals"]["video_episodes"]==8, "Expected the approved eight-episode calibration"
+PY
+# Obtain a free local port and keep the standard launch command as the test entry point.
+export PORT="$(.venv/bin/python -c "import socket; s=socket.socket(); s.bind(('127.0.0.1',0)); print(s.getsockname()[1]); s.close()")"
+bash start.sh > "$out/server.log" 2>&1 &
+api_pid=$!
+trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
+.venv/bin/python - <<'PY'
+import os,time,urllib.request
+url="http://127.0.0.1:"+os.environ["PORT"]+"/api/meta"
+for _ in range(100):
+    try:
+        with urllib.request.urlopen(url,timeout=2) as reply:
+            if reply.status==200: break
+    except OSError:
+        pass
+    time.sleep(0.3)
+else:
+    raise SystemExit("API startup failed")
+PY
+.venv/bin/python scripts/selfcheck.py --url "http://127.0.0.1:$PORT" --calibration --out "$out/selfcheck.json"
+.venv/bin/python scripts/browser_check.py --url "http://127.0.0.1:$PORT" --out-dir "$out/browser"
+echo "SafeTraj V0 acceptance complete"
