@@ -69,6 +69,12 @@ class Episode:
         start, end = single(self.buffer, packed, 1)
         return list(iter_unpack("<8f", self.buffer[start:end]))
 
+    def joints(self):
+        """Seven measured joint angles per retained step, in radians."""
+        packed = single(self.buffer, self.entries["steps/observation/joint_state"], 2)
+        start, end = single(self.buffer, packed, 1)
+        return list(iter_unpack("<7f", self.buffer[start:end]))
+
     def byte_ranges(self, key):
         bounds = single(self.buffer, self.entries[key], 1)
         for tag, start, end in fields(self.buffer, *bounds):

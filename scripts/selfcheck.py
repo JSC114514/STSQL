@@ -123,7 +123,7 @@ def main():
         plan_b={k:b[k] for k in ("eligible_episodes","candidate_episodes","hit_episodes","query_ms")},
         difference_a_minus_b=0,difference_b_minus_a=0,media_http_range=range_result.status_code,
         decoded_video_frames=decoded,manifest_remaining=content["counts"]["remaining"])
-    if args.out: args.out.write_text(json.dumps(recorded,ensure_ascii=False,indent=2)+"\n")
+    if args.out: args.out.write_text(json.dumps(recorded,ensure_ascii=False,indent=2)+"\n", encoding="utf-8")
     print(json.dumps(recorded,ensure_ascii=False))
     raw.close()
     http.close()

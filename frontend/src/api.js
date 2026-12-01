@@ -5,7 +5,7 @@ export async function fetchData(url, options) {
     const text = await response.text();
     let detail;
     try { detail = JSON.parse(text).detail; } catch { detail = text; }
-    throw new Error(typeof detail === 'string' ? detail : '请求失败（HTTP ' + response.status + '）');
+    throw new Error(typeof detail === 'string' ? detail : 'HTTP ' + response.status);
   }
   return response;
 }

@@ -1,145 +1,208 @@
-// 工作台入口：协调规则、查询结果、回放轨迹和跨查询累计的人工决定。
-import React, { useEffect, useState } from 'react';
-import { createRoot } from 'react-dom/client';
-import { episodeUrl, fetchData, postOptions } from './api';
-import { sceneFor } from './geometry';
-import { Playback } from './Playback';
-import { RulePanel } from './RulePanel';
-import './style.css';
+import {useText,LocaleProvider} from './components/locale';
+import React, {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {episodeUrl} from './api';
+import {usePlaybackClock} from './usePlaybackClock';
+import {Toolbar} from './components/Toolbar';
+import {RuleConsole} from './components/RuleConsole';
+import {ResultsConsole} from './components/ResultsConsole';
+import {ExportDialog,HistoryDialog,Inspector} from './components/Inspection';
+import {EvidenceDeck} from './components/EvidenceDeck';
+import {PlanView} from './components/PlanView';
+import {boundsObject,groupKey,initialRule,loadCollection,newZone,taskName} from './components/rules';
+import {postJSON,readJSON,useResource} from './components/useResource';
+import './workstation.css';
 
-function shortId(id) {
-  const fields = id.split('/');
-  const shard = fields[fields.length - 2].match(/(\d+)-of-/);
-  return '分片 '+(shard ? Number(shard[1]) : fields[fields.length-2])+' · 轨迹 '+fields[fields.length-1];
+const Legacy=lazy(()=>import('./LegacyWorkbench'));
+const Viewport=lazy(()=>import('./components/SceneViewport').then(m=>({default:m.SceneViewport})));
+const EMPTY=[];
+const scopeOf=scene=>({suite:scene.suite,task_id:scene.task_id});
+const compileKey=JSON.stringify;
+
+function filtered(all,tab,fp,onlyVideo) {
+  return all.filter(r=>(tab==='E'||r.rule_verdict===tab) && (!fp || r.was_false_positive) && (!onlyVideo || r.has_video));
+}
+function message(error){return error && <div role="alert" className="station-alert">{error}</div>;}
+
+// 播放状态只由这一层持有。机读规则、分区列表和裁定账本不订阅逐帧更新。
+function WorkArea({scene,layout,rule,zones,selectedZone,mode,onModeChange,onPreview,onCommit,selected,
+    query,ready,decisions,l2,onDecision,onAdopt,onHistory,canDecide,writing,drawer,onClose,capabilities,hasPreview}) {
+  const t=useText();
+  const selectedId=selected?.episode_id;
+  const detail=useResource(selectedId,signal=>readJSON(episodeUrl(selectedId),signal));
+  const episode=detail.data;
+  const clock=usePlaybackClock(episode,true);
+  const frames=episode?.frames || EMPTY;
+  const intervals=selected?.intervals || EMPTY;
+  const [referenceEnabled,setReferenceEnabled]=useState(false);
+  const scope=scene.suite+'/'+scene.task_id;
+  const refKey=referenceEnabled && selectedId?scope+'/'+selectedId:null;
+  const references=useResource(refKey,signal=>readJSON('/api/tasks/'+scope+'/references?'+
+    new URLSearchParams({exclude_episode_id:selectedId,limit:'8'}),signal));
+  const group=selected?.rule_verdict;
+  const decision=decisions[selectedId] || null;
+  return <main className="main-workspace" data-testid="main-workspace" aria-label={t('轨迹审阅主工作区')}>
+    <Suspense fallback={<section className="scene-placeholder">{t('读取三维视口…')}</section>}>
+      <Viewport layout={layout.data} frames={frames} intervals={intervals} step={clock.step} playing={clock.playing} zones={zones}
+        selectedZoneId={selectedZone?.zone_id||null} mode={mode} onModeChange={onModeChange}
+        onPreview={onPreview} onCommit={onCommit} references={references.data?.references||EMPTY} referenceEnabled={referenceEnabled}
+        onReferenceToggle={v=>setReferenceEnabled(typeof v==='boolean'?v:x=>!x)} sceneBounds={scene.bounds}/>
+    </Suspense>
+    <EvidenceDeck episode={episode} clock={clock} intervals={intervals} l2Candidates={l2} verdict={group}
+      decision={decision} onDecision={onDecision} onAdopt={onAdopt} onHistory={onHistory} busy={writing}
+      canDecide={canDecide} taskLabel={taskName(scene)} missingSignals={selected?.missing_signals||EMPTY}/>
+    {message(detail.error || layout.error || references.error)}
+    {drawer && <Inspector kind={drawer} rule={rule} result={query} capabilities={capabilities}
+      onClose={onClose} preview={!ready || hasPreview}>
+      <PlanView sceneBounds={scene.bounds} zones={zones} selectedZoneId={selectedZone?.zone_id||null}
+        frames={frames} step={clock.step} onPreview={onPreview} onCommit={onCommit}/>
+    </Inspector>}
+  </main>;
 }
 
-// key 标识当前要显示的数据。切换时中止旧请求，将 AbortSignal 交给 loader。
-function useResource(key, loader) {
-  const [state, setState] = useState({key:null,data:null,error:null});
-  useEffect(() => {
-    if (!key) return;
-    const controller = new AbortController();
-    loader(controller.signal)
-      .then(data => { if (!controller.signal.aborted) setState({key,data,error:null}); })
-      .catch(error => { if (!controller.signal.aborted) setState({key,data:null,error:error.message}); });
-    return () => controller.abort();
-  }, [key]);
-  return state.key === key ? state : {key,data:null,error:null};
-}
-
-function ErrorBox({ message }) {
-  return message && <p role="alert" className="error">{message}</p>;
-}
-
-function App() {
-  const metadata = useResource('meta', async signal => (await fetchData('/api/meta',{signal})).json());
-  const [rule, setRule] = useState(null);
-  const [preferred, setPreferred] = useState(null);
-  const [decisions, setDecisions] = useState({});
-  const [download, setDownload] = useState('');
-  const [exportError, setExportError] = useState('');
-  const [exporting, setExporting] = useState(false);
-  const meta = metadata.data;
-  useEffect(() => {
-    if (!meta?.preset?.rule) return;
-    setRule(meta.preset.rule);
-    setPreferred(meta.preset.episode_id);
-  }, [meta]);
-  // 任一规则参数改变都会生成新查询键；单纯切换回放轨迹只需读取该条证据。
-  const key = rule ? JSON.stringify(rule) : null;
-  const query = useResource(key, async signal => (await fetchData('/api/query',postOptions(rule,signal))).json());
-  const result = query.data;
-  const hits = result?.hits || [];
-  const hit = hits.find(h => h.episode_id === preferred) || hits[0] || null;
-  const chosen = hit?.episode_id || null;
-  const evidence = useResource(chosen, async signal => (await fetchData(episodeUrl(chosen),{signal})).json());
-  const keep = Object.keys(decisions).filter(id => decisions[id] === 'keep');
-  const exclude = Object.keys(decisions).filter(id => decisions[id] === 'exclude');
-  // ids 是本次选择的轨迹；value 为空时撤销决定，其他轨迹的标记继续保留。
-  const mark = (ids, value) => {
-    setDecisions(prev => {
-      const next = {...prev};
-      for (const id of ids) {
-        if (value) next[id] = value;
-        else delete next[id];
-      }
+function TaskSession({meta,scene,classic,setScene,collection}) {
+  const t=useText();
+  const scope=scopeOf(scene),base='/api/tasks/'+scope.suite+'/'+scope.task_id;
+  const [rule,setRule]=useState(()=>initialRule(meta,scene,classic));
+  const [selectedZoneId,setZoneId]=useState(rule.zones[0]?.zone_id ?? null);
+  const [mode,setMode]=useState('translate'),[preview,setPreview]=useState(null);
+  const [id,setId]=useState(classic?meta.preset?.episode_id:null);
+  const [tab,setTab]=useState('H'),[fp,setFP]=useState(false),[videoOnly,setVideoOnly]=useState(false);
+  const [drawer,setDrawer]=useState(''),[modal,setModal]=useState('');
+  const [manual,setManual]=useState({}),[writing,setWriting]=useState(false),[error,setError]=useState('');
+  const lock=useRef(false), mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
+  const queryKey=compileKey(rule);
+  const result=useResource(queryKey,signal=>postJSON('/api/query',rule,signal),true);
+  const res=result.data;
+  const stats=useResource(base,signal=>readJSON(base+'/statistics',signal));
+  const layout=useResource(base,signal=>readJSON('/api/scene/'+scope.suite+'/'+scope.task_id,signal));
+  const ledger=useResource(base+'/'+collection,signal=>readJSON('/api/curation/decisions?'+
+    new URLSearchParams({...scope,collection}),signal));
+  const decisions=useMemo(()=>({...Object.fromEntries((ledger.data?.decisions||EMPTY).map(r=>[r.episode_id,r])),...manual}),[ledger.data,manual]);
+  const all=useMemo(()=>res?Object.values(res.partitions).flat().sort((a,b)=>a.episode_id<b.episode_id?-1:1):[],[res]);
+  const indexed=useMemo(()=>new Map(all.map(r=>[r.episode_id,r])),[all]);
+  const rows=useMemo(()=>filtered(all,tab,fp,videoOnly),[all,tab,fp,videoOnly]);
+  const selected=indexed.get(id);
+  const l2Ids=useMemo(()=>new Set((res?.l2_candidates||EMPTY).map(r=>r.episode_id)),[res]);
+  const l2=useMemo(()=>(res?.l2_candidates||EMPTY).filter(r=>r.episode_id===id),[res,id]);
+  const latest=useRef(null); latest.current={id,tab,fp,videoOnly};
+  // 完成查询时保留同任务的原轨迹。即便从 H 变为 S/U，也只更新分组和证据。
+  useEffect(()=>{
+    if(!result.ready || !res)return;
+    const state=latest.current,existing=indexed.get(state.id);
+    if(existing){
+      if(state.tab!=='E' && state.tab!==existing.rule_verdict)setTab(existing.rule_verdict);
+      if(state.fp && !existing.was_false_positive)setFP(false);
+      return;
+    }
+    const group=res.partitions[groupKey[state.tab]]||[];
+    const pick=group.find(r=>r.has_video)||group[0]||all.find(r=>r.has_video)||all[0];
+    if(pick){setId(pick.episode_id);setTab(pick.rule_verdict);}
+  },[res,result.ready,indexed,all]);
+  const displayed=useMemo(()=>preview?rule.zones.map(z=>z.zone_id===preview.id?{...z,bounds:preview.bounds}:z):rule.zones,[rule.zones,preview]);
+  const selectedZone=displayed.find(z=>z.zone_id===selectedZoneId);
+  const update=useCallback(values=>{setRule(old=>({...old,...values}));setError('');},[]);
+  const chooseZone=useCallback(zid=>{setZoneId(zid);setPreview(null);},[]);
+  const editZone=useCallback((zid,patch,fromQuantile=false)=>{
+    setPreview(null);setRule(old=>({...old,zones:old.zones.map(z=>{
+      if(z.zone_id!==zid)return z;
+      const next={...z,...patch};
+      if(patch.type && /^(Keep-Out|Speed Zone) \d+$/.test(z.name))
+        next.name=z.name.replace(/^(Keep-Out|Speed Zone)/,patch.type==='keep_out'?'Keep-Out':'Speed Zone');
       return next;
-    });
-    setDownload('');
-  };
-  function changeRule(next) { setRule(next); setDownload(''); setExportError(''); }
-  function selectScope(suite, task_prompt) {
-    // 按新任务的实际范围重置三维框，避免沿用上一场景的坐标。
-    const scope = sceneFor(meta.scenes,suite,task_prompt);
-    setPreferred(null);
-    changeRule({...rule,suite,task_prompt,zone:scope.bounds});
+    }),threshold_source:fromQuantile?'statistical_quantile':
+      (patch.max_disp!=null || patch.max_jerk!=null)?'engineering_rule':old.threshold_source}));
+  },[]);
+  const previewBox=useCallback(bounds=>{setPreview(bounds && selectedZoneId?{id:selectedZoneId,bounds:boundsObject(bounds)}:null);},[selectedZoneId]);
+  const commitBox=useCallback(bounds=>{
+    if(!bounds || !selectedZoneId){setPreview(null);return;}
+    editZone(selectedZoneId,{bounds:boundsObject(bounds)});
+  },[editZone,selectedZoneId]);
+  function addZone(type) {
+    if(rule.zones.length>=5)return;
+    const zone=newZone(scene,rule.zones,type,stats.data?.quantiles);
+    setPreview(null);setZoneId(zone.zone_id);update({zones:[...rule.zones,zone]});
   }
-  function preset() { setPreferred(meta.preset.episode_id); changeRule({...meta.preset.rule}); }
-  // 服务端核对当前规则和累计决定，浏览器将返回的 JSON 保存为文件。
-  async function exportJSON() {
-    setExporting(true); setDownload(''); setExportError('');
-    try {
-      const response = await fetchData('/api/export',postOptions({rule,keep,exclude}));
-      const objectUrl = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a');
-      link.href = objectUrl; link.download = 'safetraj-cleaning-manifest.json';
-      document.body.appendChild(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
-      setDownload('已生成清洗清单');
-    } catch (error) { setExportError(error.message); }
-    finally { setExporting(false); }
+  function removeZone(zid){
+    const next=rule.zones.filter(z=>z.zone_id!==zid);setPreview(null);update({zones:next});
+    if(selectedZoneId===zid)setZoneId(next.find(z=>z.enabled)?.zone_id||next[0]?.zone_id||null);
   }
-  const active = meta && rule;
-  const scene = active ? sceneFor(meta.scenes,rule.suite,rule.task_prompt) : null;
-  return <>
-    <header><div className="brand"><i aria-hidden="true"/><span>SafeTraj<span className="brand-sql">-SQL</span></span></div><span className="collection">LIBERO <span>/</span> 轨迹审阅工作台</span></header>
-    <main>
-      <div className="page-heading"><div><p>具身示范数据</p><h1>轨迹审阅</h1></div>{meta && <span className="dataset-total"><strong>{meta.total_episodes}</strong> 条已入库轨迹</span>}</div>
-      <ErrorBox message={metadata.error}/>
-      {!active && !metadata.error && <p role="status">正在读取数据集…</p>}
-      {active && <div className="columns">
-        <RulePanel meta={meta} rule={rule} scene={scene} frames={evidence.data?.frames} sql={result?.safety_sql}
-          onRule={changeRule} onSelection={selectScope} onPreset={preset}/>
-        <section className="panel results" aria-label="查询结果与证据">
-          <div className="panel-heading"><h2>命中与回放</h2><span className="timing">{result ? result.query_ms.toFixed(2)+' ms' : '—'}</span></div>
-          <div data-testid="counts" className="metrics" aria-live="polite">
-            {[[result?.eligible_episodes,'有资格 E'],[result?.candidate_episodes,'候选 C'],[result?.hit_episodes,'命中 H']].map(([v,n]) =>
-              <div key={n}><span>{n}</span><strong>{v ?? '—'}</strong></div>)}
-          </div>
-          {result && <p className="metrics-foot">{rule.use_pruning ? '两阶段剪枝' : '精确全扫描'} · 排除 {result.pruned_ratio == null ? '—' : (100*result.pruned_ratio).toFixed(1)+'%'} 轨迹候选</p>}
-          <ErrorBox message={query.error}/>
-          {!result && !query.error && <p className="notice" role="status">正在查询…</p>}
-          {result && hits.length === 0 && <p className="notice" role="status">当前规则没有命中。可扩大限制区或降低位移阈值。</p>}
-          {hits.length > 0 && <>
-            <h3>命中轨迹</h3>
-            <div className="hits" aria-label="命中轨迹列表">{hits.map(h =>
-              <button className="hit" aria-pressed={chosen === h.episode_id} key={h.episode_id} onClick={() => setPreferred(h.episode_id)}>
-                <span><strong>{shortId(h.episode_id)}</strong><small>{h.task_prompt}</small></span><em>{h.hit_frames} 帧</em>
-              </button>)}</div>
-            <ErrorBox message={evidence.error}/>
-            {evidence.data ? <Playback key={chosen} episode={evidence.data} hit={hit} threshold={rule.min_step_disp}/>
-              : !evidence.error && <p className="notice">正在读取轨迹…</p>}
-          </>}
-        </section>
-        <aside className="panel decisions" aria-label="清洗决策与导出">
-          <h2>清洗决策</h2>
-          <div className="remaining"><span>剩余可用轨迹</span><p><strong>{meta.total_episodes-exclude.length}</strong><span> / {meta.total_episodes}</span></p></div>
-          <dl>{[['标记保留',keep.length],['标记排除',exclude.length],['待复核',meta.total_episodes-keep.length-exclude.length]].map(([k,v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-          <div className="divider"/><h3>当前轨迹</h3>
-          <p className="hint">{chosen ? shortId(chosen) : '尚未选择轨迹'}</p>
-          <div className="decision-buttons">{[['keep','标记保留'],['exclude','标记排除']].map(([v,n]) =>
-            <button key={v} data-testid={'decide-'+v} disabled={!chosen} className={v} aria-pressed={!!chosen && decisions[chosen] === v}
-              onClick={() => mark([chosen],decisions[chosen] === v ? null : v)}>{n}</button>)}</div>
-          <h3 className="bulk-title">本次命中列表</h3>
-          <div className="bulk"><button disabled={!hits.length} onClick={() => mark(hits.map(h => h.episode_id),'keep')}>全部标记保留</button>
-            <button disabled={!hits.length} onClick={() => mark(hits.map(h => h.episode_id),'exclude')}>全部标记排除</button></div>
-          <div className="divider"/><p className="hint">决定跨查询累计。清单包含当前规则和全库的保留、排除记录。</p>
-          <button data-testid="export" className="export" disabled={!result || exporting} onClick={exportJSON}>{exporting ? '正在生成…' : '导出 JSON 清单'} <span aria-hidden="true">↓</span></button>
-          <div className="export-state" role="status">{download}</div><ErrorBox message={exportError}/>
-        </aside>
-      </div>}
-    </main>
-  </>;
+  function go(next,asClassic=false){
+    if(!next)return;
+    if(next.task_id!==scene.task_id || next.suite!==scene.suite){setScene({scene:next,classic:asClassic});return;}
+    const nextRule=initialRule(meta,scene,asClassic);
+    setRule(nextRule);setZoneId(nextRule.zones[0]?.zone_id??null);setMode('translate');setPreview(null);
+    setId(asClassic?meta.preset.episode_id:null);setFP(false);setVideoOnly(false);setTab('H');setDrawer('');setModal('');
+    // 同一预设再次加载时查询 key 可能相同，已有结果可直接选回该组。
+    if(compileKey(nextRule)===queryKey && !asClassic){
+      const first=res?.partitions.violating.find(r=>r.has_video) || res?.partitions.violating[0] || all[0];
+      if(first){setId(first.episode_id);setTab(first.rule_verdict);}
+    }
+  }
+  function preset(key){
+    if(key==='classic'){
+      const old=meta.preset.rule;go(meta.scenes.find(s=>s.suite===old.suite && s.task_prompt===old.task_prompt),true);
+    }else go(meta.scenes.find(s=>s.task_id===key));
+  }
+  function chooseFilter(nextTab,nextFP,nextVideo){
+    setTab(nextTab);setFP(nextFP);setVideoOnly(nextVideo);
+    const matches=filtered(all,nextTab,nextFP,nextVideo);
+    if(matches.length && !matches.some(r=>r.episode_id===id))setId((matches.find(r=>r.has_video)||matches[0]).episode_id);
+  }
+  const reviewed=Object.values(decisions).filter(d=>d.human_decision!=='pending').length;
+  const kept=Object.values(decisions).filter(d=>d.human_decision==='keep').length;
+  const ready=result.ready && ledger.ready && !preview;
+  const canDecide=Boolean(ready && selected && !writing);
+  const boundBody={rule,collection,expected_rule_version_hash:res?.rule_version_hash,
+    expected_inventory_sha256:meta.source_dataset.inventory_sha256};
+  async function write(eid,human_decision,note){
+    if(!ready || lock.current || (eid && !indexed.has(eid)))return;
+    lock.current=true;setWriting(true);setError('');
+    try{
+      const body=eid?{...boundBody,decisions:[{episode_id:eid,human_decision,note}]}:boundBody;
+      const saved=await postJSON('/api/curation/'+(eid?'decisions':'adopt'),body);
+      if(mounted.current)setManual(old=>({...old,...Object.fromEntries(saved.decisions.map(row=>[row.episode_id,row]))}));
+    }catch(e){if(mounted.current)setError(e.message);}
+    finally{lock.current=false;if(mounted.current)setWriting(false);}
+  }
+  const closeDrawer=useCallback(()=>setDrawer(''),[]);
+  return <div className="station" data-testid="station" data-task={scene.task_id} data-suite={scene.suite}>
+    <Toolbar meta={meta} scene={scene} rule={rule} onTask={go} onPreset={preset} presetKey="" onChange={update}
+      query={res} ready={!!res && result.ready} kept={kept} reviewed={reviewed} total={scene.num_episodes} drawer={drawer}
+      onDrawer={d=>setDrawer(v=>v===d?'':d)} onExport={()=>setModal('export')}/>
+    <div className="station-body">
+      <aside className="station-console" data-testid="console" aria-label={t('查询控制台')}>
+        <RuleConsole rule={rule} zones={displayed} selectedId={selectedZoneId} onSelect={chooseZone} onAdd={addZone}
+          onRemove={removeZone} onEdit={editZone} onChange={update} onBounds={commitBox} mode={mode} onModeChange={setMode} stats={stats.data}/>
+        <ResultsConsole result={res} ready={result.ready} tab={tab} onTab={t=>chooseFilter(t,t==='H'||t==='U'?false:fp,videoOnly)}
+          fp={fp} videoOnly={videoOnly} onFilter={(k,v)=>k==='fp'?chooseFilter(v?'S':tab,v,videoOnly):chooseFilter(tab,fp,v)}
+          rows={rows} selectedId={id} onSelect={setId} decisions={decisions} l2Ids={l2Ids}/>
+      </aside>
+      <WorkArea scene={scene} layout={layout} rule={rule} zones={displayed} selectedZone={selectedZone}
+        mode={mode} onModeChange={setMode} onPreview={previewBox} onCommit={commitBox} selected={selected} query={res}
+        ready={result.ready} decisions={decisions} l2={l2} onDecision={(value,note)=>write(id,value,note)}
+        onAdopt={()=>write(null)} onHistory={()=>id&&setModal('history')} canDecide={canDecide}
+        writing={writing} drawer={drawer} onClose={closeDrawer} capabilities={meta.dataset_capabilities} hasPreview={!!preview}/>
+    </div>
+    {message(error||stats.error||ledger.error||result.error)}
+    {modal==='export' && res && <ExportDialog body={boundBody} onClose={()=>setModal('')}/>}
+    {modal==='history' && id && <HistoryDialog collection={collection} id={id} scope={scope} onClose={()=>setModal('')}/>}
+  </div>;
 }
 
-createRoot(document.getElementById('root')).render(<App/>);
+function App(){
+  const t=useText();
+  const metadata=useResource('meta',signal=>readJSON('/api/meta',signal));
+  const [chosen,setChosen]=useState(null),[collection]=useState(loadCollection);
+  if(metadata.error)return <p className="boot" role="alert">{metadata.error}</p>;
+  const meta=metadata.data;
+  if(!meta)return <p className="boot">{t('正在读取工作台…')}</p>;
+  if(!meta.stage1)return <Suspense fallback={<p className="boot">{t('正在读取校准库…')}</p>}><Legacy/></Suspense>;
+  const initial=meta.default_golden_task;
+  const active=chosen?.scene || meta.scenes.find(s=>s.suite===initial?.suite && s.task_id===initial.task_id) || meta.scenes[0];
+  if(!active)return <p className="boot">{t('当前数据版本没有可选任务。')}</p>;
+  return <TaskSession key={active.suite+'/'+active.task_id} meta={meta} scene={active} classic={!!chosen?.classic}
+    setScene={setChosen} collection={collection}/>;
+}
+createRoot(document.getElementById('root')).render(<LocaleProvider><App/></LocaleProvider>);

@@ -1,0 +1,4 @@
+*.bat text eol=crlf
+*.sh text eol=lf
+frontend/dist/** linguist-generated=true
+frontend/dist/assets/*.js -diff

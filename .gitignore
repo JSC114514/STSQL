@@ -5,17 +5,17 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 frontend/node_modules/
-frontend/dist/
 frontend/.vite/
 
-# Calibration database, videos, publication links and temporary imports
-data/safetraj.duckdb
-data/videos/
-data/releases/
-data/current
-data/calibration.json
-data/.ingest.lock
-data/.ingest-*/
+# Downloadable releases, local review state, build outputs and machine-specific evidence
+/data/
+/var/
+/dist_release/
+/benchmarks/
+/.cache/
+docs/*.zip
+docs/04_stage3_benchmarks.md
+*.duckdb
 *.duckdb.wal
 libero_*_no_noops/
 *.tfrecord-*

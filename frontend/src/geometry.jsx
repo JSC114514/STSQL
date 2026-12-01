@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 
 const W = 320, H = 180;
 const padding = 10;
@@ -12,12 +12,12 @@ export function sceneFor(scenes, suite, task) {
 }
 
 // bounds 是场景范围，box 是查询框；显示范围取二者并集，以便完整显示预设框。
-export function XYBoard({ bounds, box, frames, onBox }) {
-  const [drag, setDrag] = useState(null);
+export function XYBoard({ bounds, box, frames, step, onPreview, onBox }) {
+  const [domain, freezeDomain] = useState(null);
   const svg = useRef(null);
   const start = useRef(null);
-  const xMin = Math.min(bounds[0], box[0]), xMax = Math.max(bounds[1], box[1]);
-  const yMin = Math.min(bounds[2], box[2]), yMax = Math.max(bounds[3], box[3]);
+  const [xMin,xMax,yMin,yMax] = domain || [Math.min(bounds[0], box[0]), Math.max(bounds[1], box[1]),
+    Math.min(bounds[2], box[2]), Math.max(bounds[3], box[3])];
   const sx = (W - padding * 2) / Math.max(1e-6, xMax - xMin);
   const sy = (H - padding * 2) / Math.max(1e-6, yMax - yMin);
   const x = v => padding + (v - xMin) * sx;
@@ -35,7 +35,10 @@ export function XYBoard({ bounds, box, frames, onBox }) {
   function rectangle(a, b) {
     return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])];
   }
-  const visible = drag || box;
+  const visible = box;
+  const current = frames?.[step];
+  const path = useMemo(() => frames?.map(f => x(f.ee_x)+','+y(f.ee_y)).join(' '),
+    [frames,xMin,xMax,yMin,yMax]);
   return <div className="board-wrap">
     <div className="axis-label"><span>Y ↑</span><span>世界坐标 · 米</span></div>
     <svg data-testid="xy-board" className="board" ref={svg} role="img" aria-label="XY 俯视画板，拖动选择限制区" viewBox={'0 0 ' + W + ' ' + H} preserveAspectRatio="none"
@@ -43,21 +46,22 @@ export function XYBoard({ bounds, box, frames, onBox }) {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         start.current = world(e);
-        setDrag(rectangle(start.current, start.current));
+        freezeDomain([xMin,xMax,yMin,yMax]);
       }}
-      onPointerMove={e => { if (start.current) setDrag(rectangle(start.current, world(e))); }}
-      onPointerCancel={() => { start.current = null; setDrag(null); }}
+      onPointerMove={e => { if (start.current) onPreview(rectangle(start.current, world(e))); }}
+      onPointerCancel={() => { start.current = null; freezeDomain(null); onPreview(null); }}
       onPointerUp={e => {
         if (!start.current) return;
         const next = rectangle(start.current, world(e));
         start.current = null;
-        setDrag(null);
+        freezeDomain(null);
         onBox(next);
       }}>
       <defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0 H0 V24" fill="none" stroke="#d6ded5" strokeWidth="1"/></pattern></defs>
       <rect width={W} height={H} fill="url(#grid)"/>
-      {frames?.length > 0 && <polyline points={frames.map(f => x(f.ee_x) + ',' + y(f.ee_y)).join(' ')} fill="none" stroke="#307c68" strokeWidth="1.6"/>}
-      <rect x={x(visible[0])} y={y(visible[3])} width={Math.max(1, x(visible[1]) - x(visible[0]))} height={Math.max(1, y(visible[2]) - y(visible[3]))} fill="#e3563626" stroke="#c14d32" strokeWidth="1.7" strokeDasharray="5 3"/>
+      {frames?.length > 0 && <polyline points={path} fill="none" stroke="#307c68" strokeWidth="1.6"/>}
+      <rect data-testid="xy-zone" data-bounds={visible.slice(0,4).join(',')} x={x(visible[0])} y={y(visible[3])} width={Math.max(1, x(visible[1]) - x(visible[0]))} height={Math.max(1, y(visible[2]) - y(visible[3]))} fill="#e3563626" stroke="#c14d32" strokeWidth="1.7" strokeDasharray="5 3"/>
+      {current && <circle data-testid="xy-marker" data-step={step} cx={x(current.ee_x)} cy={y(current.ee_y)} r="3.8" fill="#c73826" stroke="white" strokeWidth="1.2"/>}
     </svg>
     <div className="axis-label"><span>X → {xMin.toFixed(3)} … {xMax.toFixed(3)}</span><span>Y {yMin.toFixed(3)} … {yMax.toFixed(3)}</span></div>
   </div>;
@@ -88,7 +92,7 @@ export function MotionChart({ frames, intervals, step, threshold, onSeek }) {
       {intervals.map(([a,b]) => <rect key={a} x={x(a-.5)} y="0" width={Math.max(2, x(b+.5)-x(a-.5))} height={height} fill="#f1b8a8"/>)}
       <line x1="0" x2={width} y1={y(threshold)} y2={y(threshold)} stroke="#b17e36" strokeDasharray="4 4"/>
       <path d={line} stroke="#236c5c" fill="none" strokeWidth="2"/>
-      <line x1={x(step)} x2={x(step)} y1="0" y2={height} stroke="#273f38" strokeWidth="1.5"/>
+      <line data-testid="chart-cursor" data-step={step} x1={x(step)} x2={x(step)} y1="0" y2={height} stroke="#273f38" strokeWidth="1.5"/>
     </svg>
     <div className="axis-label"><span>0</span><span>步号</span><span>{last}</span></div>
   </div>;

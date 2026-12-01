@@ -184,7 +184,7 @@ def build(args, data):
         files = staging / "catalog"
         files.mkdir()
         frame_csv = staging / "frames.csv"
-        with frame_csv.open("w", newline="") as stream:
+        with frame_csv.open("w", newline="", encoding="utf-8") as stream:
             writer = csv.writer(stream, lineterminator="\n")
             for suite in SUITES:
                 for number, (key, episode) in enumerate(read_episodes(args.source_root, suite, limit)):
@@ -231,7 +231,7 @@ def build(args, data):
                       cpu_definition="process plus waited-for children, user plus system",
                       totals_time_scope="Open source through database checkpoint and close; excludes report publication",
                       totals=totals, episodes=metrics)
-        (files / "calibration.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+        (files / "calibration.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         link_catalog_entries(data)
         files.rename(releases / generation)
         switch = staging / "current"
@@ -254,7 +254,7 @@ def main():
         parser.error("--per-suite must be positive and --video-per-suite must be nonnegative")
     data = args.data_dir.resolve()
     data.mkdir(parents=True, exist_ok=True)
-    with (data / ".ingest.lock").open("a") as lock:
+    with (data / ".ingest.lock").open("a", encoding="utf-8") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

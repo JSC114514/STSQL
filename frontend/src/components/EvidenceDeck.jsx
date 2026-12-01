@@ -1,0 +1,195 @@
+import {useText,useLanguage,zoneLabel} from './locale';
+import React, { useEffect, useMemo, useState } from 'react';
+import { FrameEvidenceChart, mergedRanges } from './FrameEvidenceChart';
+import { Icon } from './Icon';
+import './evidence.css';
+
+const EMPTY = [];
+const DECISIONS = [
+  ['keep','保留','check'], ['exclude','排除','x'], ['pending','待复核','clock'],
+];
+
+function reading(value, factor = 1, digits = 3) {
+  return Number.isFinite(value) ? (value * factor).toFixed(digits) : '—';
+}
+
+function ChannelValue({label, value, unit}) {
+  return <div className="ed-channel">
+    <dt>{label}</dt>
+    <dd><b>{value}</b><small>{unit}</small></dd>
+  </div>;
+}
+
+function Telemetry({frame, step, hit, verdict, missingSignals}) {
+  const t=useText();
+  const state = verdict === 'U' ? t('不可判') : hit ? t('命中') : t('未命中');
+  return <div className="ed-telemetry" data-testid="numeric-panel" data-step={step}>
+    <div className="ed-telemetry-head">
+      <span><Icon name="monitor" size={16}/>{t('仅数值回放（无本地 MP4）')}</span>
+      <strong className={'ed-state '+(verdict === 'U' ? 'unknown' : hit ? 'hit' : 'clear')}>{state}</strong>
+    </div>
+    <dl>
+      <ChannelValue label={t('末端 X')} value={reading(frame?.ee_x)} unit="m"/>
+      <ChannelValue label={t('末端 Y')} value={reading(frame?.ee_y)} unit="m"/>
+      <ChannelValue label={t('末端 Z')} value={reading(frame?.ee_z)} unit="m"/>
+      <ChannelValue label={t('单步位移')} value={reading(frame?.step_disp, 1000, 2)} unit={t('mm/步')}/>
+      <ChannelValue label={t('三阶差分')} value={reading(frame?.jerk_step, 1000, 2)} unit={t('mm/步³')}/>
+      <ChannelValue label={t('夹爪开度')} value={reading(frame?.gripper_width, 1, 4)} unit="m"/>
+    </dl>
+    {verdict==='U' && missingSignals.length>0 && <div className="ed-missing">{t('缺失通道')} <code>{missingSignals.join(' · ')}</code></div>}
+  </div>;
+}
+
+function Transport({clock, episode, ranges}) {
+  const t=useText();
+  const {step, last, seek} = clock;
+  return <div className="ed-transport">
+    <div className="ed-scrub">
+      <div className="ed-track" aria-hidden="true">
+        <span className="ed-progress" style={{width:`${100 * step / Math.max(1,last)}%`}}/>
+        {ranges.map(([a,b]) => {
+          const l = Math.max(0, (a-.5) / Math.max(1,last)*100);
+          const r = Math.min(100, (b+.5) / Math.max(1,last)*100);
+          return <span key={a} className="ed-track-hit" style={{left:`${l}%`, width:`${r-l}%`}}/>;
+        })}
+      </div>
+      <input className="ed-range" type="range" data-testid="step-range" min="0" max={last} step="1" value={step}
+        disabled={!episode || !last} aria-label={t('播放步号')} onChange={e=>seek(Number(e.target.value))}/>
+    </div>
+    <div className="ed-transport-row">
+      <button type="button" data-testid="play-toggle" className="ed-play" disabled={!clock.canPlay}
+        aria-label={clock.playing ? t('暂停') : t('播放')} aria-pressed={clock.playing} title={t('播放 / 暂停（空格键）')} onClick={clock.toggle}>
+        <Icon name={clock.playing?'pause':'play'} size={15}/><span>{clock.playing?t('暂停'):t('播放')}</span>
+      </button>
+      <button type="button" className="ed-icon-button" data-testid="prev-step" disabled={!episode || step<=0}
+        aria-label={t('上一帧')} title={t('上一帧（−1）')} onClick={()=>seek(step-1)}><Icon name="previous" size={15}/></button>
+      <button type="button" className="ed-icon-button" data-testid="next-step" disabled={!episode || step>=last}
+        aria-label={t('下一帧')} title={t('下一帧（+1）')} onClick={()=>seek(step+1)}><Icon name="next" size={15}/></button>
+      <label className="ed-rate"><span className="ed-sr-only">{t('播放倍速')}</span>
+        <select data-testid="rate-select" value={clock.rate} onChange={e=>clock.setRate(Number(e.target.value))}>
+          {[.5,1,2].map(n=><option value={n} key={n}>{n}×</option>)}
+        </select><Icon name="chevron-down" size={11}/>
+      </label>
+      <button type="button" className="ed-icon-button ed-loop" data-testid="loop-toggle" aria-label={t('循环播放')}
+        title={t('循环播放')} aria-pressed={clock.loop} onClick={()=>clock.setLoop(!clock.loop)}><Icon name="repeat" size={15}/></button>
+      <output data-testid="step-readout" data-step={step} aria-label={t('当前步号')} className="ed-position">
+        Step <b>{step}</b><span> / {last}</span>
+      </output>
+    </div>
+    {clock.error && <span className="ed-media-error" role="alert">{t(clock.error)}</span>}
+  </div>;
+}
+
+function intervalText(interval, lang, t) {
+  const {start_step:a, end_step:b} = interval;
+  const name = zoneLabel(interval.zone_name || interval.zone_id,lang);
+  if (interval.match_kind !== 'segment_crossing') return name+' · '+(a===b ? a : a+'–'+b);
+  const firstPair = '['+(a-1)+', '+a+']';
+  const lastPair = '['+(b-1)+', '+b+']';
+  return name+' · '+firstPair+(a===b?'':' … '+lastPair)+t(' · 插值');
+}
+
+function EvidenceIntervals({intervals, l2Candidates, verdict, missingSignals, onSeek}) {
+  const t=useText();
+  const lang=useLanguage();
+  return <div className="ed-navigation">
+    <div className="ed-interval-line">
+      <span className="ed-nav-title">{t('命中区间')}</span>
+      <div className="ed-chips" aria-label={t('违规区间')}>
+        {intervals.length===0 && <span className="ed-none">{verdict==='U'
+          ? t('不可判')+(missingSignals.length?t(' · 缺少 ')+missingSignals.join(t('、')):'')
+          : t('无命中区间')}</span>}
+        {intervals.map(item=>{
+          const crossing = item.match_kind === 'segment_crossing';
+          const target = crossing ? Math.max(0,item.start_step-1) : item.start_step;
+          const text = intervalText(item,lang,t);
+          return <button type="button" className="ed-chip" key={[item.zone_id,item.start_step,item.match_kind].join('/')}
+            data-testid="hit-interval" data-start={item.start_step} data-end={item.end_step}
+            data-kind={item.match_kind} data-target={target} title={text+t('，跳转至 Step ')+target}
+            onClick={()=>onSeek(target)}>
+            <span className={'ed-chip-key '+(item.rule_type==='speed_zone'?'speed':'')}/>{text}
+          </button>;
+        })}
+      </div>
+    </div>
+    {l2Candidates.length>0 && <div className="ed-interval-line ed-l2-line">
+      <span className="ed-nav-title">{t('L2 高位开爪')}</span>
+      <div className="ed-chips" aria-label={t('高位开爪人工复核候选')}>
+        {l2Candidates.map(candidate=><button type="button" className="ed-chip ed-l2" data-testid="l2-chip"
+          data-step={candidate.step} key={candidate.step} onClick={()=>onSeek(candidate.step)}
+          title={lang==='en' ? `Height above surface: ${reading(candidate.relative_z)} m, seek to step ${candidate.step}` : `高于支撑面 ${reading(candidate.relative_z)} m，跳至 Step ${candidate.step}`}>
+          Step {candidate.step} · {reading(candidate.relative_z,1000,0)} mm</button>)}
+      </div>
+    </div>}
+  </div>;
+}
+
+function ReviewControls({episodeId, decision, onDecision, onAdopt, onHistory, busy, canDecide}) {
+  const t=useText();
+  const [note, setNote] = useState(decision?.note || '');
+  // 切轨载入该轨迹的已保存备注，规则刷新不覆盖正在输入的文字。
+  useEffect(()=>setNote(decision?.note || ''),[episodeId,decision?.note]);
+  return <div className="ed-review">
+    <div className="ed-review-head">
+      <span className="ed-nav-title">{t('人工裁定')}</span>
+      <div className="ed-decisions" role="group" aria-label={t('本轨迹人工裁定')}>
+        {DECISIONS.map(([id,label,icon])=><button type="button" key={id} data-testid={'decide-'+id}
+          aria-pressed={(decision?.human_decision || 'pending')===id} className={'ed-decision '+id}
+          onClick={()=>onDecision(id,note)} disabled={busy || !canDecide || !episodeId}>
+          <Icon name={icon} size={13}/>{t(label)}</button>)}
+      </div>
+      {decision?.is_override && <span data-testid="override-badge" className="ed-override">{t('人工覆判')}</span>}
+      <button type="button" data-testid="history-button" className="ed-history" onClick={onHistory}
+        disabled={!episodeId || busy}><Icon name="history" size={14}/>{t('历史')}</button>
+    </div>
+    <div className="ed-review-entry">
+      <input type="text" data-testid="decision-note" aria-label={t('裁定备注')} placeholder={t('裁定备注（选填）')}
+        value={note} disabled={!episodeId || busy} maxLength={2000} onChange={e=>setNote(e.target.value)}/>
+      <button type="button" data-testid="adopt-rules" onClick={onAdopt} disabled={busy || !canDecide}>{t('按当前规则批量采纳')}</button>
+    </div>
+  </div>;
+}
+
+export function EvidenceDeck({episode, clock, intervals = EMPTY, l2Candidates = EMPTY, verdict, decision,
+  onDecision, onAdopt, onHistory, busy, canDecide, missingSignals = EMPTY}) {
+  const t=useText();
+  const [field,setField] = useState('step_disp');
+  const frames = episode?.frames || EMPTY;
+  const frame = frames[clock.step];
+  const ranges = useMemo(()=>mergedRanges(intervals),[intervals]);
+  const hit = ranges.some(([a,b])=>a<=clock.step && clock.step<=b);
+  const unit = field==='jerk_step' ? t('mm/步³') : t('mm/步');
+  return <div className="evidence-deck" data-testid="evidence-deck">
+    <section className="ed-media" aria-label={t('同步证据回放')}>
+      <header className="ed-panel-head"><h2><Icon name="video" size={17}/>{t('证据回放')}</h2>
+        <span className="ed-spec">{episode?.video_url?'512 × 256 · 20 fps':episode?'20 fps':'—'}</span>
+      </header>
+      <div className={'ed-surface '+(episode?.video_url?'has-video':'')}>
+        {episode?.video_url ? <div className="ed-cameras">
+          <video key={episode.episode_id} data-testid="episode-video" width="512" height="256" aria-label={t('前视与腕部同步视频')}
+            muted playsInline preload="auto" ref={clock.videoRef} src={episode.video_url} loop={clock.loop} onClick={clock.toggle}/>
+          <span className="ed-camera ed-camera-front">{t('前视')}</span>
+          <span className="ed-camera ed-camera-wrist">{t('腕部')}</span>
+        </div> : episode ? <Telemetry frame={frame} step={clock.step} hit={hit} verdict={verdict} missingSignals={missingSignals}/>
+          : <span className="ed-empty">{t('读取轨迹…')}</span>}
+      </div>
+      <Transport clock={clock} episode={episode} ranges={ranges}/>
+    </section>
+    <section className="ed-analysis" aria-label={t('运动曲线与人工裁定')}>
+      <header className="ed-panel-head"><h2><Icon name="wave" size={17}/>{t('运动曲线')}</h2>
+        <span className="ed-metric-reading">{reading(frame?.[field], 1000, 2)} <small>{unit}</small></span>
+        <div className="ed-metric-switch" role="group" aria-label={t('运动曲线指标')}>
+          <button type="button" data-testid="metric-disp" aria-pressed={field==='step_disp'}
+            onClick={()=>setField('step_disp')}>{t('单步位移')}</button>
+          <button type="button" data-testid="metric-jerk" aria-pressed={field==='jerk_step'}
+            onClick={()=>setField('jerk_step')}>{t('三阶差分')}</button>
+        </div>
+      </header>
+      <FrameEvidenceChart frames={frames} step={clock.step} ranges={ranges} field={field} onSeek={clock.seek}/>
+      <EvidenceIntervals intervals={intervals} l2Candidates={l2Candidates} verdict={verdict}
+        missingSignals={missingSignals} onSeek={clock.seek}/>
+      <ReviewControls episodeId={episode?.episode_id} decision={decision} onDecision={onDecision}
+        onAdopt={onAdopt} onHistory={onHistory} busy={busy} canDecide={canDecide}/>
+    </section>
+  </div>;
+}
