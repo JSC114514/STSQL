@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import time
 
-from PIL import Image,ImageChops
+from PIL import Image,ImageChops,ImageDraw,ImageFont
 from playwright.sync_api import sync_playwright
 from verify_stage1 import http_service
 from check_stage2 import layout,wait_counts,webgl
@@ -157,18 +157,71 @@ def playback(page,detail,video):
 
 
 def comparison(browser,files,metadata,path):
+    """Lay out two unaltered Chrome viewports and measured captions on a single 1080p page."""
+    def image_url(data):
+        return "data:image/png;base64,"+base64.b64encode(data).decode("ascii")
+
+    def caption(size,lines):
+        image=Image.new("RGB",size,"white")
+        draw=ImageDraw.Draw(image)
+        for y,points,text in lines:
+            font=ImageFont.truetype("DejaVuSans.ttf",points)
+            draw.text((20,y),text,fill="#162030",font=font)
+        stream=io.BytesIO()
+        image.save(stream,format="PNG")
+        return image_url(stream.getvalue())
+
     doc=browser.new_page(viewport={"width":1920,"height":1080},device_scale_factor=1)
     try:
+        doc.bring_to_front()
+        heading="SafeTraj-SQL  /  Wine Bottle on Rack  /  Entry into a keep-out zone"
+        head=caption((1920,64),[(15,25,heading)])
         panels=[]
-        for image,row,title in zip(files,metadata,("Before entry","First recorded sample inside"),strict=True):
-            enc=base64.b64encode(image).decode("ascii")
-            panels.append(f"<section><img src='data:image/png;base64,{enc}'><div><h2>{title}</h2><p>Step {row['step']}</p><p>{html.escape(row['label'])}</p><small>Recorded tool point<br>{html.escape(row['xyz'])} m</small></div></section>")
-        doc.set_content("<!doctype html><html lang=en><meta charset=utf-8><style>*{box-sizing:border-box}html,body{height:100%;width:100%}body{margin:0;background:#fff;color:#162030;font:20px Arial;display:grid;grid-template-rows:64px repeat(2,minmax(0,1fr))}header{padding:16px 26px;border-bottom:1px solid #ccc}section{display:grid;min-height:0;grid-template: minmax(0,1fr) / minmax(0,1fr) 292px;align-items:center;border-bottom:1px solid #ccd2d7}img{display:block;min-height:0;min-width:0;width:100%;height:100%;object-fit:contain;background:#f4f5f7}section div{padding:22px}h2{font-size:23px}small{line-height:1.5}</style><header>SafeTraj-SQL · Wine Bottle on Rack · Recorded entry into a keep-out zone</header>"+"".join(panels)+"</html>")
+        for image,row,title in zip(files,metadata,("Before entry","First sample inside"),strict=True):
+            xyz=row["xyz"].split(", ")
+            lines=[(83,22,title),(148,26,f"Step {row['step']}"),(196,19,row["label"]),
+                   (256,17,"Recorded tool point"),*((290+i*35,18,a+"   "+v+" m") for i,(a,v) in enumerate(zip("XYZ",xyz,strict=True)))]
+            side=caption((292,506),lines)
+            panels.append(f'<section><img class="scene" alt="Recorded viewport" src="{image_url(image)}"><img alt="{html.escape(title)} at step {row["step"]}" src="{side}"></section>')
+        css=("*{box-sizing:border-box}html,body{height:100%;width:100%;margin:0}body{display:grid;grid-template-rows:64px repeat(2,minmax(0,1fr))}"
+             "section{display:grid;min-height:0;grid-template:minmax(0,1fr)/minmax(0,1fr) 292px;border-top:1px solid #ccd2d7}"
+             "img{display:block;min-width:0;min-height:0;width:100%;height:100%;object-fit:contain}.scene{background:#f4f5f7}")
+        doc.set_content(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><style>{css}</style></head><body><img alt="{heading}" src="{head}">'+''.join(panels)+'</body></html>')
         doc.evaluate("()=>Promise.all([...document.images].map(i=>i.decode()))")
-        dims=doc.evaluate("()=>({width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,panels:[...document.querySelectorAll('section')].map(s=>s.getBoundingClientRect().bottom)})")
-        assert dims["width"]==1920 and dims["height"]==1080 and max(dims["panels"])<=1080,dims
+        settle(doc)
+        dims=doc.evaluate("()=>[document.documentElement.scrollWidth, document.documentElement.scrollHeight]")
+        assert dims==[1920,1080],dims
         doc.screenshot(path=str(path))
+        with Image.open(path) as picture:
+            assert picture.size==(1920,1080)
+            for box in ((2,2,1918,59),(1640,75,1918,557),(1640,584,1918,1069)):
+                dark=sum(picture.crop(box).convert("L").histogram()[:150])
+                assert dark>150,f"Caption did not reach the screenshot: {box}, {dark} pixels"
     finally:doc.close()
+
+
+def retake_entry(page,browser,url,out,previous,report):
+    assert previous["status"]=="passed" and report["inventory_sha256"]==previous["inventory_sha256"]
+    b=page.get_by_test_id
+    response=after_query(page,lambda:page.goto(url+"/?lang=en",wait_until="domcontentloaded"));wait_counts(page,response)
+    for idx in (1,2):
+        response=after_query(page,b("zone-enabled").nth(idx).click);wait_counts(page,response)
+    entry=previous["entry"]
+    detail=pick_episode(page,url,entry["episode_id"])
+    page.wait_for_function("""()=>{const c=document.querySelector('[data-testid=world-canvas]');return c?.dataset.robotState==='ready'&&c.dataset.modelState==='real'}""")
+    views=[]
+    for i,row in enumerate(entry["steps"]):
+        step=row["step"];seek(page,step)
+        state=sample(page,detail)
+        assert (entry["zone_id"] in state["active_zones"])==(i==1)
+        assert row["xyz"]==", ".join(f"{detail['frames'][step]['ee_'+a]:.4f}" for a in "xyz")
+        assert page.locator(f'.vp-zone-name[data-zone-id={json.dumps(entry["zone_id"])}]').get_attribute("data-hit")==str(i==1).lower()
+        views.append(page.locator(".vp-stage").screenshot())
+    name="en_05_gripper_zone_entry.png"
+    comparison(browser,views,entry["steps"],out/name)
+    report["entry"]=entry
+    report["screenshots"][name]={"bytes":(out/name).stat().st_size,"scroll":[1920,1080],
+                                 "webgl":webgl(page),"caption_pixels_verified":True}
 
 
 def run(page,browser,url,out,report):
@@ -242,6 +295,7 @@ def run(page,browser,url,out,report):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--release",type=Path,required=True);p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--entry-from",type=Path,help="Retake only the captioned entry from a previously verified playback report")
     a=p.parse_args();out=a.out.resolve();out.mkdir(parents=True,exist_ok=True)
     report={"errors":[],"screenshots":{},"job":os.getenv("SLURM_JOB_ID"),"status":"running",
             "inventory_sha256":json.loads((a.release/"build_report.json").read_text(encoding="utf-8"))["inventory_sha256"]}
@@ -259,7 +313,9 @@ if __name__=="__main__":
                 page.on("response",lambda r:report["errors"].append(f"{r.status} {r.url}") if r.status>=400 else None)
                 report["browser"]=browser.version
                 try:
-                    run(page,browser,str(client.base_url).rstrip("/"),out,report)
+                    url=str(client.base_url).rstrip("/")
+                    if a.entry_from:retake_entry(page,browser,url,out,json.loads(a.entry_from.read_text(encoding="utf-8")),report)
+                    else:run(page,browser,url,out,report)
                     ids=[x["id"] for x in session.send("SystemInfo.getProcessInfo")["processInfo"] if x["type"].lower()=="gpu"]
                     if ids and Path("/proc").is_dir():
                         tasks=Path("/proc")/str(ids[0])/"task"
