@@ -1,5 +1,7 @@
 # SafeTraj-SQL
 
+**English** · [简体中文](README.zh-CN.md) · [中文使用教程](docs/user-guide.zh-CN.md)
+
 SafeTraj-SQL is a local database workbench for auditing archived robot demonstrations. A curator defines a process rule, inspects the matching steps alongside recorded video, and exports the review decisions. Each episode enters one of three queues: **Review H**, **Unknown U**, or **Pass S**. These verdicts describe compliance with the selected policy.
 
 The Stage 4 demo includes 40 LIBERO tasks, 1,693 episodes, and 273,465 retained steps. All episodes have numeric trajectories, and 300 also have dual-view video. The release includes the prebuilt English and Chinese workbench. Local deployment requires Python 3.10 or later (3.11 or 3.12 recommended). The prebuilt user interface runs on the local CPU with the Python service.
@@ -15,7 +17,7 @@ The Stage 4 demo includes 40 LIBERO tasks, 1,693 episodes, and 273,465 retained 
    cd SafeTraj-SQL
    ```
 
-2. Download **safetraj-sql-demo-data-v1.zip** into the repository directory. Leave it zipped. [Download the data bundle](https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v1/safetraj-sql-demo-data-v1.zip)
+2. Download **safetraj-sql-demo-data-v1.zip** into the repository directory. Leave it zipped. Select the asset with that exact name under **Assets**. If only GitHub’s source archives are listed, obtain the data ZIP from the maintainer. [Release assets](https://github.com/JSC114514/SafeTraj-SQL/releases/tag/demo-data-v1)
 
 3. Start the workbench. The wrapper creates a project-local virtual environment and installs the demo requirements.
 
@@ -32,7 +34,7 @@ The Stage 4 demo includes 40 LIBERO tasks, 1,693 episodes, and 273,465 retained 
    cd SafeTraj-SQL
    ```
 
-2. Download **safetraj-sql-demo-data-v1.zip** into the repository directory. Leave it zipped. [Download the data bundle](https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v1/safetraj-sql-demo-data-v1.zip)
+2. Download **safetraj-sql-demo-data-v1.zip** into the repository directory. Leave it zipped. Select the asset with that exact name under **Assets**. If only GitHub’s source archives are listed, obtain the data ZIP from the maintainer. [Release assets](https://github.com/JSC114514/SafeTraj-SQL/releases/tag/demo-data-v1)
 
 3. Start the workbench in a project-local virtual environment.
 
@@ -52,7 +54,7 @@ The launcher checks the bundle SHA-256 before installing the frozen catalog and 
 ### Other launch options
 
 ```sh
-# Download and verify the release directly, then open the workbench
+# Once the ZIP is attached to the release, download and verify it directly
 python run_demo.py --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v1/safetraj-sql-demo-data-v1.zip --lang en --open
 
 # Verify all installed files and exit
