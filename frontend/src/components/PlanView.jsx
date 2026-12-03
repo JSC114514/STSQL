@@ -39,11 +39,11 @@ export const PlanView = memo(function PlanView({sceneBounds,zones=[],selectedZon
   const t=useText();
   const lang=useLanguage();
   const svg=useRef(null), drag=useRef(null);
-  const [frozen,setFrozen]=useState(null);
+  const [dragDomain,setDragDomain]=useState(null);
   const selected=zones.find(z=>z.zone_id===selectedZoneId);
   const live=useRef({onPreview,selectedZoneId});
   live.current={onPreview,selectedZoneId};
-  const domain=frozen || fitDomain(sceneBounds,zones,selectedZoneId);
+  const domain=dragDomain || fitDomain(sceneBounds,zones,selectedZoneId);
   const [x0,x1,y0,y1]=domain;
   const sx=(W-LEFT-RIGHT)/(x1-x0), sy=(H-TOP-BOTTOM)/(y1-y0);
   const x=v=>LEFT+(v-x0)*sx, y=v=>H-BOTTOM-(v-y0)*sy;
@@ -58,7 +58,7 @@ export const PlanView = memo(function PlanView({sceneBounds,zones=[],selectedZon
   },[]);
   useEffect(() => {
     if (drag.current && drag.current.id!==selectedZoneId) {
-      drag.current=null;setFrozen(null);onPreview(null);
+      drag.current=null;setDragDomain(null);onPreview(null);
     }
   },[selectedZoneId,onPreview]);
 
@@ -93,7 +93,7 @@ export const PlanView = memo(function PlanView({sceneBounds,zones=[],selectedZon
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current={id:selectedZoneId,pointer:e.pointerId,anchor,original:boundsArray(selected.bounds),
       origin:[e.clientX,e.clientY],handle:e.target.dataset.grab || 'draw',changed:false};
-    setFrozen(domain);
+    setDragDomain(domain);
     e.preventDefault();
   }
   function move(e) {
@@ -108,7 +108,7 @@ export const PlanView = memo(function PlanView({sceneBounds,zones=[],selectedZon
   function finish(e,cancel=false) {
     const action=drag.current;
     if (!action || action.pointer!==e.pointerId) return;
-    drag.current=null;setFrozen(null);
+    drag.current=null;setDragDomain(null);
     if (cancel || !action.changed || action.id!==selectedZoneId) {
       onPreview(null);
       return;

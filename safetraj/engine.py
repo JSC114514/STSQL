@@ -4,7 +4,7 @@ import json
 import time
 from hashlib import sha256
 
-# Stage 1 使用相同服务入口；旧单框查询仍可用于读取校准库。
+# 单框查询与组合条款共用服务入口。
 from .rule_engine import golden_presets, reference_paths, resolve_task, run_query, task_statistics
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, model_validator

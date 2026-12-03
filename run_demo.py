@@ -1,125 +1,121 @@
-#!/usr/bin/env python3
-"""Install or verify a pinned SafeTraj-SQL dataset and serve the bundled workbench."""
+"""Open the SafeTraj-SQL workbench with a local or downloadable dataset."""
 import argparse
-import errno
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
+import shutil
 import socket
+import stat
 import sys
+import tempfile
 import threading
 import time
-import urllib.request
+from urllib.parse import urlsplit
+from urllib.request import urlopen
 import webbrowser
-import zipfile
+from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / "scripts"))
-from fetch_data import fetch, verify_installed
-from safetraj.release_io import project_path, read_json
+DATABASE = "safetraj.duckdb"
 
 
-def prepare(options, config, data):
+def unpack(bundle, destination):
+    with ZipFile(bundle) as archive:
+        for item in archive.infolist():
+            name = item.filename
+            path = PurePosixPath(name)
+            kind = stat.S_IFMT(item.external_attr >> 16)
+            if (not path.parts or path.is_absolute() or ".." in path.parts
+                    or "\\" in name or ":" in name
+                    or any(p.endswith((" ", ".")) or PureWindowsPath(p).is_reserved() for p in path.parts)
+                    or kind not in (0, stat.S_IFDIR, stat.S_IFREG)):
+                raise ValueError(f"Invalid bundle member: {name}")
+            target = destination / path
+            if item.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(item) as src, target.open("xb") as dst:
+                    shutil.copyfileobj(src, dst, 1024 * 1024)
+    if not (destination / DATABASE).is_file():
+        raise ValueError(f"The bundle must contain {DATABASE} at its root.")
+
+
+def prepare(bundle, url):
+    data = ROOT / Path(os.environ.get("SAFETRAJ_DATA_DIR", "data")).expanduser()
     current = data / "current"
-    archive_name = config["archive_name"]
-    if options.check_only:
-        if options.bundle or options.download_url:
-            raise ValueError("--check-only verifies the installed data; use --bundle or --download-url separately.")
-        count, total = verify_installed(current, config)
-        print(f"OK: {count} files, {total:,} bytes; all SHA-256 checks passed.")
+    catalog = ROOT / Path(os.environ.get("SAFETRAJ_DB", current / DATABASE)).expanduser()
+    if catalog.is_file():
         return
+    if catalog != current / DATABASE:
+        raise ValueError(f"Database not found: {catalog}")
+    if not bundle and not url:
+        raise ValueError("Data missing. Run python run_demo.py --bundle safetraj-sql-demo-data-v1.zip")
+    if current.is_symlink() or (current.exists() and (not current.is_dir() or any(current.iterdir()))):
+        raise ValueError(f"Data directory is occupied: {current}")
 
-    bundle = options.bundle
-    url = options.download_url or os.environ.get("SAFETRAJ_DATA_URL")
-    if bundle is None and not url and os.environ.get("SAFETRAJ_DB"):
-        return
-    if bundle is None and not url and not current.exists() and (ROOT / archive_name).is_file():
-        bundle = ROOT / archive_name
-    if bundle is not None or url:
-        print("Data:", fetch(data, config, bundle, download_url=url), flush=True)
-    elif current.is_dir():
-        verify_installed(current, config)
-    else:
-        raise ValueError(f"Place {archive_name} beside run_demo.py, or use --bundle PATH or --download-url URL.")
-
-
-def announce(base_url, language, open_browser):
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    for _ in range(300):
+    data.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".install-", dir=data) as scratch:
+        if url:
+            if urlsplit(url).scheme not in ("https", "http"):
+                raise ValueError("--download-url requires an HTTP or HTTPS URL.")
+            bundle = Path(scratch) / "download.zip"
+            print("Downloading the dataset…", flush=True)
+            with urlopen(url, timeout=60) as src, bundle.open("wb") as dst:
+                shutil.copyfileobj(src, dst, 1024 * 1024)
+        extracted = Path(scratch) / "dataset"
+        extracted.mkdir()
+        unpack(bundle, extracted)
+        if catalog.is_file():
+            return
         try:
-            with opener.open(base_url + "/api/meta", timeout=1) as response:
-                if response.status == 200:
-                    url = base_url + "/?lang=" + language
-                    print("SafeTraj-SQL ready at " + url, flush=True)
-                    if open_browser:
-                        webbrowser.open(url)
-                    return
+            # Windows requires an empty destination to be removed before rename.
+            if current.is_dir() and not current.is_symlink():
+                current.rmdir()
+            extracted.rename(current)
         except OSError:
-            time.sleep(0.2)
+            if not catalog.is_file():
+                raise
 
 
-def serve(options):
-    try:
-        from uvicorn import Config, Server
-    except ImportError as exc:
-        raise ValueError("Install the demo dependencies: python -m pip install -r requirements-demo.txt") from exc
-    if not 0 <= options.port <= 65535:
-        raise ValueError("Port must be between 0 and 65535.")
-    host = options.host
-    family = socket.AF_INET6 if ":" in host else socket.AF_INET
-    with socket.socket(family, socket.SOCK_STREAM) as listener:
-        if os.name == "nt":
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        # Older quick launchers selected the next port when a service was already running.
-        auto_port = options.next_port or options.legacy_language is not None
-        last = min(options.port + (99 if auto_port else 0), 65535)
-        for port in range(options.port, last + 1):
-            try:
-                listener.bind((host, port))
-                break
-            except OSError as exc:
-                if port == last or exc.errno not in (errno.EADDRINUSE, 10048):
-                    raise
-        listener.listen(128)
-        actual_port = listener.getsockname()[1]
-        local_host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host)
-        if ":" in local_host:
-            local_host = f"[{local_host}]"
-        url = f"http://{local_host}:{actual_port}"
-        language = options.lang or options.legacy_language or "zh"
-        threading.Thread(target=announce, args=(url, language, options.open_browser), daemon=True).start()
-        server = Server(Config("safetraj.api:app", host=host, port=actual_port, access_log=False))
-        server.run(sockets=[listener])
-        return 0 if server.started else 1
-
-
-def main(argv=None):
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
-    source.add_argument("--bundle", "--local-zip", type=Path, metavar="ZIP", help="Install an offline release archive.")
-    source.add_argument("--download-url", metavar="URL", help="Stream the release ZIP and verify its pinned SHA-256.")
-    parser.add_argument("--check-only", action="store_true", help="Verify every installed file and exit.")
+    source.add_argument("--bundle", type=Path, metavar="ZIP")
+    source.add_argument("--download-url", metavar="URL")
     parser.add_argument("--host", default=os.environ.get("SAFETRAJ_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=os.environ.get("PORT", "8000"))
-    parser.add_argument("--lang", choices=("zh", "en"))
-    parser.add_argument("legacy_language", choices=("zh", "en"), nargs="?", help=argparse.SUPPRESS)
-    parser.add_argument("--next-port", action="store_true", help=argparse.SUPPRESS)
-    browser = parser.add_mutually_exclusive_group()
-    browser.add_argument("--open", dest="open_browser", action="store_true", help="Open the workbench in your browser.")
-    browser.add_argument("--no-browser", dest="open_browser", action="store_false", help=argparse.SUPPRESS)
-    parser.set_defaults(open_browser=False)
-    options = parser.parse_args(argv)
-    data = project_path("SAFETRAJ_DATA_DIR", "data")
-    if options.check_only and not (data / "current").is_dir():
-        raise ValueError("No installed data/current. Install the release ZIP with --bundle PATH first.")
-    config = read_json(project_path("SAFETRAJ_RELEASE_CONFIG", "data_release.json"))
-    prepare(options, config, data)
-    if options.check_only:
-        return 0
-    return serve(options)
+    parser.add_argument("--lang", choices=("en", "zh"), default="zh")
+    parser.add_argument("--open", action="store_true", help="Open the workbench in a browser.")
+    args = parser.parse_args()
+    if not 0 <= args.port <= 65535:
+        parser.error("--port must be between 0 and 65535")
+    prepare(args.bundle, args.download_url)
+    try:
+        import uvicorn
+    except ImportError:
+        sys.exit("Install the demo dependencies with python -m pip install -r requirements-demo.txt")
+
+    family = socket.AF_INET6 if ":" in args.host else socket.AF_INET
+    with socket.create_server((args.host, args.port), family=family) as listener:
+        port = listener.getsockname()[1]
+        host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(args.host, args.host)
+        url = f"http://{'[' + host + ']' if ':' in host else host}:{port}/?lang={args.lang}"
+        server = uvicorn.Server(uvicorn.Config("safetraj.api:app", host=args.host, port=port))
+
+        def announce():
+            while not server.started:
+                time.sleep(0.1)
+            print(f"SafeTraj-SQL ready at {url}", flush=True)
+            if args.open:
+                webbrowser.open(url)
+
+        threading.Thread(target=announce, daemon=True).start()
+        server.run(sockets=[listener])
+        return 0 if server.started else 1
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError, zipfile.BadZipFile) as exc:
-        sys.exit(f"Startup failed: {exc}")
+    except (OSError, ValueError, BadZipFile) as error:
+        sys.exit(str(error))

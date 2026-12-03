@@ -1,1 +1,1 @@
-"""SafeTraj-SQL V0."""
+"""Spatiotemporal queries for archived robot demonstrations."""

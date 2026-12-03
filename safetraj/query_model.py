@@ -1,4 +1,4 @@
-"""Stage 1 的对外规则、观测依赖和可复现快照。距离统一用米，时间基为保留步。"""
+"""任务规则、观测依赖和可复现快照。距离统一用米，时间基为保留步。"""
 from __future__ import annotations
 
 import hashlib
@@ -74,7 +74,7 @@ class HighRelease(QueryInput):
     min_height: Threshold = 0.20
 
 
-class Stage1Query(QueryInput):
+class PolicyQuery(QueryInput):
     suite: str = Field(min_length=1, max_length=64)
     task_id: str = Field(pattern=r"^(?:[a-f0-9]{8}|[a-f0-9]{20})$")
     combinator: Literal["OR", "AND"] = "OR"

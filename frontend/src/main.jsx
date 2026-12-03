@@ -221,7 +221,7 @@ function App(){
   if(metadata.error)return <p className="boot" role="alert">{metadata.error}</p>;
   const meta=metadata.data;
   if(!meta)return <p className="boot">{t('正在读取工作台…')}</p>;
-  if(!meta.stage1)return <Suspense fallback={<p className="boot">{t('正在读取校准库…')}</p>}><Legacy/></Suspense>;
+  if(!meta.supports_policy_queries)return <Suspense fallback={<p className="boot">{t('正在读取校准库…')}</p>}><Legacy/></Suspense>;
   const initial=meta.default_golden_task;
   const active=meta.scenes.find(s=>s.suite===initial?.suite && s.task_id===initial.task_id) || meta.scenes[0];
   if(!active)return <p className="boot">{t('当前数据版本没有可选任务。')}</p>;

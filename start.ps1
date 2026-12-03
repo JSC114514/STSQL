@@ -1,14 +1,17 @@
-# Bootstrap a checkout-local virtual environment and launch the prebuilt workbench.
 $ErrorActionPreference = "Stop"
-$bootstrap = Join-Path $PSScriptRoot "scripts/start_local.py"
-$venvPython = Join-Path $PSScriptRoot ".venv/Scripts/python.exe"
-if (Test-Path -LiteralPath $venvPython) {
-    & $venvPython $bootstrap @args
-} elseif ($env:BASE_PYTHON) {
-    & $env:BASE_PYTHON $bootstrap @args
-} elseif (Get-Command py -ErrorAction SilentlyContinue) {
-    & py -3 $bootstrap @args
-} else {
-    & python $bootstrap @args
+$venv = Join-Path $PSScriptRoot ".venv"
+$python = Join-Path $venv "Scripts/python.exe"
+if (-not (Test-Path -LiteralPath $python)) {
+    if ($env:BASE_PYTHON) {
+        & $env:BASE_PYTHON -m venv $venv
+    } elseif (Get-Command py -ErrorAction SilentlyContinue) {
+        & py -3 -m venv $venv
+    } else {
+        & python -m venv $venv
+    }
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
+& $python -m pip install --disable-pip-version-check --quiet -r (Join-Path $PSScriptRoot "requirements-demo.txt")
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+& $python (Join-Path $PSScriptRoot "run_demo.py") @args
 exit $LASTEXITCODE

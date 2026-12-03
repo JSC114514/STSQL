@@ -6,7 +6,7 @@ import re
 import time
 
 from .clause_logic import declarations, evaluate_episode, sparse_truth
-from .query_model import BOUND_KEYS, Stage1Query, snapshot_hash
+from .query_model import BOUND_KEYS, PolicyQuery, snapshot_hash
 
 
 # 这里的合成 ID 属于全局条款，与用户可创建的空间区 ID 分开。
@@ -170,8 +170,8 @@ def _union_steps(intervals):
     return merged
 
 
-def run_query(conn, rule: Stage1Query | dict) -> dict:
-    rule = Stage1Query.model_validate(rule)
+def run_query(conn, rule: PolicyQuery | dict) -> dict:
+    rule = PolicyQuery.model_validate(rule)
     sql_time = 0.0
 
     def fetch(sql, params=()):

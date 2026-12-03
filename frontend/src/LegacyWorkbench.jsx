@@ -92,7 +92,7 @@ export default function LegacyWorkbench() {
     }
   },[query.ready,query.error,result,hit,hits,chosen,episode,rule,pause]);
   const scopeScene=meta?.scenes.find(s=>s.suite===rule?.suite && s.task_prompt===rule?.task_prompt);
-  const reviewKey = meta?.stage1 && scopeScene
+  const reviewKey = meta?.supports_policy_queries && scopeScene
     ? [meta.source_dataset.inventory_sha256,scopeScene.suite,scopeScene.task_id].join('/') : null;
   const saved = useResource(reviewKey,async signal=>{
     const params = new URLSearchParams({suite:scopeScene.suite,task_id:scopeScene.task_id,collection});
@@ -111,16 +111,16 @@ export default function LegacyWorkbench() {
     if (id!==chosen) pause();
     setPreferred(id);setNotice('');
   }
-  const current = meta?.stage1 ? {...saved.data,...changedByTask[reviewKey]} : decisions;
+  const current = meta?.supports_policy_queries ? {...saved.data,...changedByTask[reviewKey]} : decisions;
   const keep = Object.keys(current).filter(id => current[id] === 'keep');
   const exclude = Object.keys(current).filter(id => current[id] === 'exclude');
-  const total = meta?.stage1 ? (scopeScene?.num_episodes || 0) : (meta?.total_episodes || 0);
-  const canReview = settled && !marking && (!meta?.stage1 || (reviewKey && result.stage1_rule && saved.ready && !saved.error));
-  const reviewRequest = () => ({collection,rule:result.stage1_rule,expected_rule_version_hash:result.rule_version_hash,
+  const total = meta?.supports_policy_queries ? (scopeScene?.num_episodes || 0) : (meta?.total_episodes || 0);
+  const canReview = settled && !marking && (!meta?.supports_policy_queries || (reviewKey && result.policy_rule && saved.ready && !saved.error));
+  const reviewRequest = () => ({collection,rule:result.policy_rule,expected_rule_version_hash:result.rule_version_hash,
     expected_inventory_sha256:meta.source_dataset.inventory_sha256});
   // 生产库在点击时绑定当前屏幕上的规则和证据；撤销选择会留下明确的 pending 记录。
   const mark = async (ids, value) => {
-    if (meta.stage1) {
+    if (meta.supports_policy_queries) {
       setMarking(true);setDownload('');setExportError('');
       try {
         const choices=ids.map(episode_id=>({episode_id,human_decision:value || 'pending'}));
@@ -153,7 +153,7 @@ export default function LegacyWorkbench() {
   async function exportJSON() {
     setExporting(true); setDownload(''); setExportError('');
     try {
-      const response = meta.stage1
+      const response = meta.supports_policy_queries
         ? await fetchData('/api/curation/export',postOptions(reviewRequest()))
         : await fetchData('/api/export',postOptions({rule,keep,exclude}));
       const objectUrl = URL.createObjectURL(await response.blob());
@@ -202,11 +202,11 @@ export default function LegacyWorkbench() {
           </React.Suspense>
           <Playback episode={episode} intervals={intervals} threshold={displayed.min_step_disp}
             clock={clock} notice={notice}/>
-          {meta.stage1 && episode && !episode.has_video && <p className="notice">该轨迹保留了数值记录，未选入 300 条回放视频。</p>}
+          {meta.supports_policy_queries && episode && !episode.has_video && <p className="notice">该轨迹保留了数值记录，未选入 300 条回放视频。</p>}
         </section>
         <aside className="panel decisions" aria-label="清洗决策与导出">
           <h2>清洗决策</h2>
-          <div className="remaining"><span>{meta.stage1 ? '当前任务明确保留' : '剩余可用轨迹'}</span><p><strong>{meta.stage1 ? keep.length : total-exclude.length}</strong><span> / {total}</span></p></div>
+          <div className="remaining"><span>{meta.supports_policy_queries ? '当前任务明确保留' : '剩余可用轨迹'}</span><p><strong>{meta.supports_policy_queries ? keep.length : total-exclude.length}</strong><span> / {total}</span></p></div>
           <dl>{[['标记保留',keep.length],['标记排除',exclude.length],['待复核',total-keep.length-exclude.length]].map(([k,v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           <div className="divider"/><h3>当前轨迹</h3>
           <p className="hint">{chosen ? shortId(chosen) : '尚未选择轨迹'}</p>
@@ -216,7 +216,7 @@ export default function LegacyWorkbench() {
           <h3 className="bulk-title">本次命中列表</h3>
           <div className="bulk"><button disabled={!canReview || !hits.length} onClick={() => mark(hits.map(h => h.episode_id),'keep')}>全部标记保留</button>
             <button disabled={!canReview || !hits.length} onClick={() => mark(hits.map(h => h.episode_id),'exclude')}>全部标记排除</button></div>
-          <div className="divider"/><p className="hint">{meta.stage1
+          <div className="divider"/><p className="hint">{meta.supports_policy_queries
             ? (scopeScene ? '清单保留每次裁定时的规则与证据，导出范围为当前任务。' : '选择具体任务后可标记或导出。')
             : '决定跨查询累计。清单包含当前规则和全库的保留、排除记录。'}</p>
           <button data-testid="export" className="export" disabled={!canReview || exporting} onClick={exportJSON}>{exporting ? '正在生成…' : '导出 JSON 清单'} <span aria-hidden="true">↓</span></button>

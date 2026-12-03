@@ -1,6 +1,6 @@
-"""查询、证据回放与引用清单 HTTP 接口；单端口服务兼容原来的八条校准库。"""
+"""Serve the policy workbench, recorded evidence and review manifests."""
 from contextlib import asynccontextmanager
-from hashlib import sha256
+import json
 import os
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal
@@ -12,19 +12,28 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from .release_io import current_root, project_path, read_json, sha256_file
 from . import curation
 from .engine import (
     Rule, export_manifest, golden_presets, metadata, query, reference_paths,
     resolve_task, run_query, task_statistics,
 )
-from .query_model import Stage1Query
+from .query_model import PolicyQuery
 from .scenes import layout_path, load_layout, task_id as scene_id
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def project_path(variable, default):
+    return ROOT / Path(os.environ.get(variable, default)).expanduser()
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 DATA_DIR = project_path("SAFETRAJ_DATA_DIR", "data")
-CATALOG_ENTRY = project_path("SAFETRAJ_DB", current_root(DATA_DIR) / "safetraj.duckdb")
+CATALOG_ENTRY = project_path("SAFETRAJ_DB", DATA_DIR / "current" / "safetraj.duckdb")
 # 一次服务进程固定一个已发布版本，换版后旧请求继续使用同版数据库及媒体。
 DB_PATH = CATALOG_ENTRY.resolve()
 _release_scenes = DB_PATH.parent / "scenes"
@@ -42,7 +51,7 @@ async def lifespan(application):
     conn = duckdb.connect(str(DB_PATH), read_only=True, config={"threads": max(1, min(4, cpus))})
     try:
         application.state.database = conn
-        application.state.stage1 = bool(conn.execute("""
+        application.state.supports_policy_queries = bool(conn.execute("""
             SELECT count(*) FROM information_schema.tables WHERE table_schema='main' AND table_name='dataset_info'
         """).fetchone()[0])
         application.state.robot = None
@@ -50,13 +59,9 @@ async def lifespan(application):
         if report_file.is_file():
             robot = read_json(report_file).get("robot")
             if robot:
-                for key in ("model","kinematics"):
-                    path = DB_PATH.parent / robot[key]["path"]
-                    if sha256_file(path)!=robot[key]["sha256"]:
-                        raise ValueError(f"Robot asset checksum mismatch: {path.name}")
                 application.state.robot = robot
                 application.state.base_poses = read_json(DB_PATH.parent/robot["kinematics"]["path"])["tasks"]
-        if application.state.stage1:
+        if application.state.supports_policy_queries:
             application.state.source_dataset = curation.source_dataset(conn)
             curation.initialize(LEDGER_PATH)
         yield
@@ -77,8 +82,8 @@ def database(request: Request):
 
 
 def production(request: Request, conn=Depends(database)):
-    if not request.app.state.stage1:
-        raise HTTPException(409, "This endpoint requires a Stage 1 production dataset.")
+    if not request.app.state.supports_policy_queries:
+        raise HTTPException(409, "This endpoint requires a catalog with policy query support.")
     return conn
 
 
@@ -96,8 +101,8 @@ def get_meta(request: Request, conn=Depends(database)):
     result = metadata(conn)
     for scene in result["scenes"]:
         scene["task_id"] = scene_id(scene["task_prompt"])
-    result["stage1"] = request.app.state.stage1
-    if result["stage1"]:
+    result["supports_policy_queries"] = request.app.state.supports_policy_queries
+    if result["supports_policy_queries"]:
         result["source_dataset"] = request.app.state.source_dataset
         result["dataset_capabilities"] = [
             {"signal": name, "available": available} for name, available in
@@ -199,15 +204,6 @@ def scene_model(suite: str, task_id: str, request: Request, v: str | None = None
     digest = layout["model"]["sha256"]
     if v is not None and v != digest:
         raise HTTPException(404, "Model version has changed.", headers={"Cache-Control": "no-store"})
-    try:
-        with path.open("rb") as stream:
-            fingerprint = sha256()
-            for block in iter(lambda: stream.read(256 * 1024), b""):
-                fingerprint.update(block)
-    except OSError as exc:
-        raise HTTPException(404, "Visual model unavailable.", headers={"Cache-Control": "no-store"}) from exc
-    if fingerprint.hexdigest() != digest:
-        raise HTTPException(404, "Model publication in progress.", headers={"Cache-Control": "no-store"})
     tag = f'"{digest}"'
     headers = {"ETag": tag, "Cache-Control": "public, max-age=31536000, immutable" if v else "public, no-cache"}
     tags = (s.strip().removeprefix("W/") for s in request.headers.get("if-none-match", "").split(","))
@@ -216,9 +212,9 @@ def scene_model(suite: str, task_id: str, request: Request, v: str | None = None
     return FileResponse(path, media_type="model/gltf-binary", headers=headers)
 
 
-def stage1_from_legacy(rule):
+def policy_from_legacy(rule):
     keys = ("x_min", "x_max", "y_min", "y_max", "z_min", "z_max")
-    return Stage1Query.model_validate({
+    return PolicyQuery.model_validate({
         "suite": rule.suite, "task_id": scene_id(rule.task_prompt),
         "strategy": "summary_pruned" if rule.use_pruning else "full_scan",
         "zones": [{"zone_id": "legacy-box", "name": "V1 displacement zone", "enabled": True,
@@ -228,7 +224,7 @@ def stage1_from_legacy(rule):
 
 def legacy_response(conn, rule):
     # 旧客户端的谓词是“框内且本步位移超阈值”，等价于单个限速区。
-    effective = stage1_from_legacy(rule)
+    effective = policy_from_legacy(rule)
     result = _checked(run_query, conn, effective)
     funnel = result["funnel"]
     hits = []
@@ -242,18 +238,18 @@ def legacy_response(conn, rule):
         "safety_sql": result["safety_sql"], "query_ms": result["query_meta"]["sql_ms"],
         "eligible_episodes": eligible, "candidate_episodes": candidates, "hit_episodes": len(hits),
         "pruned_ratio": 1 - candidates / eligible if eligible else None, "hits": hits,
-        "stage1_rule": effective.model_dump(mode="json"), "rule_version_hash": result["query_meta"]["rule_version_hash"],
+        "policy_rule": effective.model_dump(mode="json"), "rule_version_hash": result["query_meta"]["rule_version_hash"],
     }
 
 
 @app.post("/api/query")
-def post_query(rule: Stage1Query | Rule, request: Request, conn=Depends(database)):
+def post_query(rule: PolicyQuery | Rule, request: Request, conn=Depends(database)):
     """Return clause evidence and the Review H, Unknown U and Pass S queues for the selected policy."""
-    if isinstance(rule, Stage1Query):
-        if not request.app.state.stage1:
-            raise HTTPException(409, "Build a Stage 1 production dataset to query by task ID.")
+    if isinstance(rule, PolicyQuery):
+        if not request.app.state.supports_policy_queries:
+            raise HTTPException(409, "Build a catalog with policy query support to query by task ID.")
         return _checked(run_query, conn, rule)
-    if request.app.state.stage1 and rule.task_prompt is not None:
+    if request.app.state.supports_policy_queries and rule.task_prompt is not None:
         return legacy_response(conn, rule)
     return query(conn, rule)
 
@@ -296,7 +292,7 @@ CollectionName = Annotated[str, Field(min_length=1, max_length=96, pattern=r"^[A
 
 
 class ReviewRequest(Payload):
-    rule: Stage1Query
+    rule: PolicyQuery
     collection: CollectionName = "default"
     expected_rule_version_hash: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     expected_inventory_sha256: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
@@ -372,11 +368,11 @@ def export_review(payload: ReviewRequest, request: Request, conn=Depends(product
 @app.post("/api/export")
 def export(payload: ReviewRequest | ExportRequest, request: Request, conn=Depends(database)):
     if isinstance(payload, ReviewRequest):
-        if not request.app.state.stage1:
+        if not request.app.state.supports_policy_queries:
             raise HTTPException(409, "A Stage 1 production dataset is required for a bound manifest.")
         return export_review(payload, request, conn)
-    if request.app.state.stage1:
-        raise HTTPException(409, "Use a Stage 1 rule and collection. Submit bound decisions before exporting.")
+    if request.app.state.supports_policy_queries:
+        raise HTTPException(409, "Use a task-scoped rule and collection. Submit bound decisions before exporting.")
     return download(_checked(export_manifest, conn, payload.rule, payload.keep, payload.exclude))
 
 
