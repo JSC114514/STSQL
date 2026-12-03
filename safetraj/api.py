@@ -369,7 +369,7 @@ def export_review(payload: ReviewRequest, request: Request, conn=Depends(product
 def export(payload: ReviewRequest | ExportRequest, request: Request, conn=Depends(database)):
     if isinstance(payload, ReviewRequest):
         if not request.app.state.supports_policy_queries:
-            raise HTTPException(409, "A Stage 1 production dataset is required for a bound manifest.")
+            raise HTTPException(409, "This catalog does not support bound review manifests.")
         return export_review(payload, request, conn)
     if request.app.state.supports_policy_queries:
         raise HTTPException(409, "Use a task-scoped rule and collection. Submit bound decisions before exporting.")
