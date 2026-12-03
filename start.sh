@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd -P)"
-cd "$root"
 if [[ "${1:-}" != --dev ]]; then
   py="${BASE_PYTHON:-python3}"
-  if [[ -x .venv/bin/python ]]; then py="$root/.venv/bin/python"; fi
-  exec "$py" scripts/start_local.py "$@"
+  if [[ -x "$root/.venv/bin/python" ]]; then py="$root/.venv/bin/python"; fi
+  exec "$py" "$root/scripts/start_local.py" "$@"
 fi
+cd "$root"
 source scripts/runtime.sh
 PORT="${PORT:-8000}"
 if [[ ! -x .venv/bin/uvicorn || ! -d frontend/node_modules ]]; then bash scripts/bootstrap.sh; fi

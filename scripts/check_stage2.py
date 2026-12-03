@@ -409,7 +409,7 @@ def run_flows(page, url, directory, report):
 def run_stage2(url, out_dir, language="zh"):
     out_dir=Path(out_dir)
     out_dir.mkdir(parents=True,exist_ok=True)
-    report={"language":language,"slurm_job":os.environ.get("SLURM_JOB_ID"),"status":"running","viewport":[1920,1080],"screenshots":{},"page_errors":[],
+    report={"language":language,"run_id":os.environ.get("SAFETRAJ_RUN_ID"),"status":"running","viewport":[1920,1080],"screenshots":{},"page_errors":[],
             "console_errors":[],"webgl_warnings":[],"http_errors":[]}
     with tempfile.TemporaryDirectory(prefix=".stage2-",dir=out_dir) as temp, sync_playwright() as pw:
         target=Path(temp)
@@ -447,13 +447,13 @@ def run_stage2(url, out_dir, language="zh"):
             report["failure"]=str(error)
             if "page" in locals() and not page.is_closed():
                 try:
-                    image=out_dir.parent/("stage2-failure-"+os.environ.get("SLURM_JOB_ID","local")+".png")
+                    image=out_dir.parent/("stage2-failure-"+os.environ.get("SAFETRAJ_RUN_ID","local")+".png")
                     page.screenshot(path=str(image),timeout=10000)
                     report["diagnostic_image"]=str(image)
                     report["visible_text_at_failure"]=page.locator("body").inner_text(timeout=2000)[:2500]
                 except Exception:
                     pass
-            diagnostic=out_dir.parent/f"stage3-{language}-failure-{os.environ.get('SLURM_JOB_ID','local')}.json"
+            diagnostic=out_dir.parent/f"stage3-{language}-failure-{os.environ.get('SAFETRAJ_RUN_ID','local')}.json"
             diagnostic.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n", encoding="utf-8")
             raise
         finally:

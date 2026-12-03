@@ -98,6 +98,8 @@ def _record(result, episode_id, verdict, evidence, choice, origin, timestamp):
         "rule_version_hash": result["query_meta"]["rule_version_hash"],
         "rule_verdict": verdict, "rule_status": {"S":"compliant","H":"violating","U":"unknown"}[verdict],
         "geometry_mode": result["query_meta"]["geometry_mode"],
+        "combinator": result["rule_snapshot"]["combinator"],
+        "clause_results": evidence["clause_results"],
         "human_decision": decision, "is_override": decision != "pending" and decision != RECOMMENDATION[verdict],
         "evidence_intervals": evidence.get("intervals", []), "missing_signals": evidence.get("missing_signals", []),
         "note": choice.get("note", ""), "origin": origin, "decided_at": timestamp,
@@ -137,7 +139,7 @@ def apply_decisions(path, dataset, collection, result, choices=None):
             verdict, evidence = machine[eid]
             row = _record(result, eid, verdict, evidence, choice, origin, timestamp)
             old = previous.get(eid)
-            if old is not None and all(row[k] == old[k] for k in row if k != "decided_at"):
+            if old is not None and all(row[k] == old.get(k) for k in row if k != "decided_at"):
                 records.append(old)
                 continue
             db.execute("""INSERT INTO decision_events
@@ -167,19 +169,26 @@ def manifest(path, dataset, collection, result):
         row = latest.get(eid)
         if row is None:
             row = _record(result, eid, verdict, evidence, {"human_decision": "pending"}, "unreviewed", None)
+        elif "clause_results" not in row:
+            # Earlier ledger entries recorded only the final verdict. Preserve their evidence boundary.
+            row = dict(row, clause_results=[], combinator=None, clause_evidence_state="not_recorded_in_v2")
         records.append(row)
     funnel = result["funnel"]
-    summary = {key: funnel[key] for key in ("E", "E_elig", "S", "H", "U")}
+    summary = {key: funnel[key] for key in ("E", "E_elig", "S", "H", "U", "classified_count", "full_obs_episodes")}
     for decision, count_key in (("keep", "kept_count"), ("exclude", "excluded_count"), ("pending", "pending_count")):
         summary[count_key] = sum(r["human_decision"] == decision for r in records)
     summary["override_count"] = sum(r["is_override"] for r in records)
-    summary["machine_compliance_rate"] = summary["S"] / summary["E_elig"] if summary["E_elig"] else None
+    classified = summary["classified_count"]
+    summary["machine_compliance_rate"] = summary["S"] / classified if classified else None
     summary["final_retention_rate"] = summary["kept_count"] / summary["E"] if summary["E"] else None
     return {
-        "schema_version": "safetraj-reference-curation/v2", "manifest_id": str(uuid4()),
+        "schema_version": "safetraj-reference-curation/v3", "manifest_id": str(uuid4()),
         "exported_at": now_utc(), "collection": collection, "source_dataset": dataset,
         "scope": result["scope"], "query_meta": result["query_meta"], "active_rule_version_hash": active_hash,
         "rule_snapshots": snapshots, "decisions": records, "curation_summary": summary,
+        "combinator": result["rule_snapshot"]["combinator"],
+        "naive_baseline_summary": result["naive_baseline_summary"],
+        "p2_recovery": result["p2_recovery"],
         "media_lifecycle_note": MEDIA_LIFECYCLE,
         "decision_semantics": ("S/H/U counts use the active rule. Each decision uses its recorded rule. "
                                "An explicit keep/exclude that differs from S→keep, H→exclude or U→pending "

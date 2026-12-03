@@ -84,7 +84,7 @@ def run(args):
     report,origin=release_mark(release)
     results={"started_utc":datetime.now(timezone.utc).isoformat(),"release_before":origin,"seed":SEED,
              "host":platform.node(),"duckdb":duckdb.__version__,"python":platform.python_version(),
-             "job":os.environ.get("SLURM_JOB_ID"),"cpu_affinity":sorted(os.sched_getaffinity(0)),
+             "job":os.environ.get("SAFETRAJ_RUN_ID"),"cpu_affinity":sorted(os.sched_getaffinity(0)),
              "protocol":{"warmups":5,"paired_reps":30,"cold_process_reps":3,"scope":"whole catalogue; golden and HTTP use exact tasks",
                          "timing":"Both strategies return the same sorted triples. Total SQL includes an identical scalar C diagnostic; strategy SQL excludes it. The pruned strategy includes its entire in-database candidate relation and semi-join.",
                          "cold":"fresh process and DuckDB connection; OS file cache unconstrained"}}
@@ -230,7 +230,7 @@ if __name__=="__main__":
     parser.add_argument("--db-dir",type=Path,help="Existing clustered benchmark databases (read-only in replay mode)")
     parser.add_argument("--data",type=Path,default=ROOT/"data")
     parser.add_argument("--rlds-dir",type=Path,default=os.getenv("SAFETRAJ_RLDS_DIR"))
-    parser.add_argument("--stage1-report",type=Path,default=ROOT/"logs/stage1-167709/verification.json")
+    parser.add_argument("--stage1-report",type=Path,default=ROOT/"logs/stage1-local/verification.json")
     parser.add_argument("--build-start",default="2026-11-30T14:27:26+08:00",help="Archived Stage 1 CPU allocation start, with timezone")
     parser.add_argument("--cold",help=argparse.SUPPRESS)
     parser.add_argument("--strategy",choices=STRATEGIES,help=argparse.SUPPRESS)

@@ -26,4 +26,4 @@ if __name__=="__main__":
             run_stage2(url,en,"en")
     _,after=release_mark((data/"safetraj.duckdb").resolve().parent)
     assert after==before
-    dump(en/"release-check.json",dict(before=before,after=after,classic=classic,job=os.getenv("SLURM_JOB_ID")))
+    dump(en/"release-check.json",dict(before=before,after=after,classic=classic,job=os.getenv("SAFETRAJ_RUN_ID")))

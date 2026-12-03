@@ -29,6 +29,8 @@ export function usePlaybackClock(episode, enabled = true) {
     let live = true;
     let raf = 0;
     let pendingSeek = null;
+    // Seek inside the presentation interval. Exact boundaries can round to the preceding frame.
+    const frameTime = k => (k + 0.25) / fps;
     let virtualPosition = 0;
     let virtualRate = options.current.rate;
     let sampledAt = performance.now();
@@ -83,12 +85,12 @@ export function usePlaybackClock(episode, enabled = true) {
       pause();
       setStep(k);
       if (video) {
-        if (video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - k / fps) < .0001) {
+        if (video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - frameTime(k)) < .0001) {
           pendingSeek = null;
           return;
         }
         pendingSeek = k;
-        if (video.readyState >= 1) video.currentTime = k / fps;
+        if (video.readyState >= 2) video.currentTime = frameTime(k);
       } else {
         virtualPosition = k;
       }
@@ -119,7 +121,7 @@ export function usePlaybackClock(episode, enabled = true) {
     }
     function mediaReady() {
       video.playbackRate = options.current.rate;
-      if (pendingSeek != null) video.currentTime = pendingSeek / fps;
+      if (pendingSeek != null && video.readyState >= 2) video.currentTime = frameTime(pendingSeek);
       else sample(performance.now());
     }
     function mediaSeeked() {
@@ -130,7 +132,7 @@ export function usePlaybackClock(episode, enabled = true) {
       play: start, playing: start,
       pause: () => { sample(performance.now()); stop(); },
       ended: () => { sample(performance.now()); stop(); },
-      loadedmetadata: mediaReady, seeked: mediaSeeked,
+      loadeddata: mediaReady, seeked: mediaSeeked,
       timeupdate: () => sample(performance.now()),
       error: () => { stop(); setError('视频载入失败。'); },
     };

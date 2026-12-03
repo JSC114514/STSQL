@@ -2,10 +2,9 @@
 # 只读挂载当前生产版本，临时账本承担审阅测试。浏览器使用 SwiftShader 软件渲染。
 set -euo pipefail
 runtime="$(dirname "${BASH_SOURCE[0]}")/runtime.sh"
-if [[ ! -r "$runtime" && -n "${SLURM_JOB_ID:-}" ]]; then runtime="${SAFETRAJ_PROJECT_ROOT:-$PWD}/scripts/runtime.sh"; fi
 source "$runtime"
 export CUDA_VISIBLE_DEVICES="" LIBGL_ALWAYS_SOFTWARE=1 PYTHONDONTWRITEBYTECODE=1
-export TMPDIR="${SLURM_TMPDIR:-/tmp}"
+export TMPDIR="${SAFETRAJ_TMPDIR:-/tmp}"
 python_bin="$ROOT/.venv/bin/python"
 node_bin="${NODE:-$(command -v node || true)}"
 if [[ -z "$node_bin" ]]; then
@@ -49,7 +48,7 @@ if after != before:
 path = output / "stage2-report.json"
 qa = json.loads(path.read_text(encoding="utf-8"))
 qa.update(production_before=before,production_after=after,classic_browser_regression=legacy_case,
-          slurm_job=os.environ.get("SLURM_JOB_ID"),production_assets_identical=True)
+          run_id=os.environ.get("SAFETRAJ_RUN_ID"),production_assets_identical=True)
 path.write_text(json.dumps(qa,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
 print("Validated immutable release",after["release"],after["bytes"],"bytes", flush=True)
 PY

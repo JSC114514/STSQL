@@ -49,13 +49,40 @@ function MetricLimit({label,value,quantiles,onCommit,testid,unit=null}) {
   </div>;
 }
 
-export const RuleConsole=React.memo(function RuleConsole({rule,zones,selectedId,onSelect,onAdd,onRemove,onEdit,
-    onChange,onBounds,mode,onModeChange,stats}) {
-  const t=useText();
-  const lang=useLanguage();
-  const [extended,setExtended]=useState(false);
+export function RuleConsole({rule,zones,selectedId,onSelect,onAdd,onRemove,onEdit,onChange}) {
+  const t=useText(),lang=useLanguage(),full=zones.length>=5;
+  return <section className="rule-console" aria-label={t('审核条款')}>
+    <div className="console-heading"><h2><Icon name="sliders"/>{t('审核条款')}</h2>
+      <div className="switch-pair small">{['OR','AND'].map(op=><button type="button" key={op}
+        data-testid={'combinator-'+op} aria-pressed={rule.combinator===op} onClick={()=>onChange({combinator:op})}>{op}</button>)}</div>
+    </div>
+    <div className="rules-scroll">
+      <div className="add-zones">{[['keep_out','禁区','add-keep'],['speed_zone','限速区','add-speed']].map(([type,label,id])=>
+        <button type="button" key={type} data-testid={id} disabled={full} title={full?t('最多五个框'):t('添加')+t(label)}
+          onClick={()=>onAdd(type)}><Icon name="plus" size={13}/>{t(label)}</button>)}</div>
+      <div className="zone-list">{zones.map(z=><div key={z.zone_id} className={'zone-row '+(selectedId===z.zone_id?'selected ':'')+(z.enabled?'enabled ':'disabled ')+z.type}
+        data-testid="zone-row" data-zone-id={z.zone_id} data-enabled={z.enabled} data-selected={selectedId===z.zone_id}
+        onClick={()=>onSelect(z.zone_id)}>
+        <button type="button" className="zone-pick" title={t('编辑 ') + zoneLabel(z.name,lang)} aria-pressed={selectedId===z.zone_id}
+          onClick={()=>onSelect(z.zone_id)}><i/>{zoneLabel(z.name,lang)}</button>
+        <button type="button" className="icon-btn" data-testid="zone-enabled" aria-pressed={z.enabled} aria-label={(z.enabled?t('停用'):t('启用')) + zoneLabel(z.name,lang)}
+          title={z.enabled?t('已启用，点击停用'):t('已停用，点击启用')} onClick={e=>{e.stopPropagation();onEdit(z.zone_id,{enabled:!z.enabled});}}>
+          <Icon name={z.enabled?'eye':'eye-off'} size={15}/></button>
+        <button type="button" className="icon-btn" data-testid="zone-remove" aria-label={t('删除') + zoneLabel(z.name,lang)} title={t('删除框')}
+          onClick={e=>{e.stopPropagation();onRemove(z.zone_id);}}><Icon name="trash" size={14}/></button>
+      </div>)}</div>
+
+      <label className="force-check"><input type="checkbox" data-testid="require-force" checked={!!rule.global_constraints.require_contact_force}
+        onChange={e=>onChange({global_constraints:{...rule.global_constraints,require_contact_force:e.target.checked}})}/>
+        <span>{t('接触力超限')} <code>contact_force</code></span></label>
+    </div>
+  </section>;
+}
+
+export function AdvancedRules({rule,zones,selectedId,onEdit,onChange,onBounds,mode,onModeChange,stats,children}) {
+  const t=useText(),lang=useLanguage();
   const selected=zones.find(z=>z.zone_id===selectedId);
-  const full=zones.length>=5, g=rule.global_constraints, q=stats?.quantiles;
+  const g=rule.global_constraints,q=stats?.quantiles;
   function globalChange(key,value,quantile=false) {
     const constraints={...g};
     if(value==null || value===false)delete constraints[key];else constraints[key]=value;
@@ -63,26 +90,19 @@ export const RuleConsole=React.memo(function RuleConsole({rule,zones,selectedId,
     onChange({global_constraints:constraints,...(metric && value!=null
       ?{threshold_source:quantile?'statistical_quantile':'engineering_rule'}:{})});
   }
-  return <section className="rule-console" aria-label={t('空间约束')}>
-    <div className="console-heading"><h2><Icon name="sliders"/>{t('空间约束')}</h2>
-      <div className="add-zones">{[['keep_out',t('障碍禁区'),'add-keep'],['speed_zone',t('限速区'),'add-speed']].map(([type,label,id])=>
-        <button type="button" key={type} data-testid={id} disabled={full} title={full?t('最多五个框'):t('添加')+label}
-          onClick={()=>onAdd(type)}><Icon name="plus" size={12}/>{label}</button>)}</div></div>
-    <div className="rules-scroll">
-      <div className="zone-list">{zones.map(z=><div key={z.zone_id} className={'zone-row '+(selectedId===z.zone_id?'selected ':'')+(z.enabled?'enabled ':'disabled ')+z.type}
-        data-testid="zone-row" data-zone-id={z.zone_id} data-enabled={z.enabled} data-selected={selectedId===z.zone_id}
-        onClick={()=>onSelect(z.zone_id)}>
-        <button type="button" className="zone-pick" title={t('编辑 ') + zoneLabel(z.name,lang)} aria-pressed={selectedId===z.zone_id}
-          onClick={()=>onSelect(z.zone_id)}><i/>{zoneLabel(z.name,lang)}</button>
-        <select aria-label={zoneLabel(z.name,lang)+t(' 类型')} data-testid="zone-type" value={z.type} onChange={e=>onEdit(z.zone_id,e.target.value==='speed_zone'?
-          {type:'speed_zone',max_disp:z.max_disp??q?.step_disp?.p95??.010}:{type:'keep_out',max_disp:null,max_jerk:null})}>
-          <option value="keep_out">{t('障碍')}</option><option value="speed_zone">{t('限速')}</option></select>
-        <button type="button" className="icon-btn" data-testid="zone-enabled" aria-pressed={z.enabled} aria-label={(z.enabled?t('停用'):t('启用')) + zoneLabel(z.name,lang)}
-          title={z.enabled?t('已启用，点击停用'):t('已停用，点击启用')} onClick={e=>{e.stopPropagation();onEdit(z.zone_id,{enabled:!z.enabled});}}>
-          <Icon name={z.enabled?'eye':'eye-off'} size={15}/></button>
-        <button type="button" className="icon-btn" data-testid="zone-remove" aria-label={t('删除') + zoneLabel(z.name,lang)} title={t('删除框')}
-          onClick={e=>{e.stopPropagation();onRemove(z.zone_id);}}><Icon name="trash" size={14}/></button>
-      </div>)}</div>
+  return <div className="advanced-rules">
+      <div className="execution-controls">
+        {[
+          ['strategy','执行策略',[['full_scan','全表扫描'],['summary_pruned','摘要剪枝']]],
+          ['geometry_mode','几何判定',[['point','采样点'],['segment','薄墙线段']]],
+        ].map(([key,label,options])=><div key={key}><span>{t(label)}</span><div className="switch-pair">
+          {options.map(([value,name])=><button type="button" key={value} aria-pressed={rule[key]===value}
+            data-testid={(key==='strategy'?'strategy':'geometry')+'-'+value} onClick={()=>onChange({[key]:value})}>{t(name)}</button>)}</div></div>)}
+      </div>
+      {selected && <label className="field-inline">{zoneLabel(selected.name,lang)} <select aria-label={t('立体框类型')}
+        data-testid="zone-type" value={selected.type} onChange={e=>onEdit(selected.zone_id,e.target.value==='speed_zone'?
+          {type:'speed_zone',max_disp:selected.max_disp??q?.step_disp?.p95??.010}:{type:'keep_out',max_disp:null,max_jerk:null})}>
+          <option value="keep_out">{t('障碍')}</option><option value="speed_zone">{t('限速')}</option></select></label>}
       {selected ? <div className="zone-editor">
         <div className="zone-tools"><span>{t('所选框范围')}</span><div className="switch-pair small" role="group" aria-label={t('手柄模式')}>
           {['translate','scale'].map((v,i)=><button type="button" key={v} data-testid={'mode-'+v} aria-pressed={mode===v}
@@ -97,9 +117,7 @@ export const RuleConsole=React.memo(function RuleConsole({rule,zones,selectedId,
             value={selected.max_jerk} quantiles={q?.jerk} onCommit={(v,fromQ)=>onEdit(selected.zone_id,{max_jerk:v},fromQ)}/>}
         </div>}
       </div> : <p className="empty-compact">{t('当前任务没有空间框，可添加障碍禁区或限速区。')}</p>}
-      <button type="button" className="expander" aria-expanded={extended} data-testid="global-options" onClick={()=>setExtended(!extended)}>
-        <Icon name="layers" size={14}/>{t('扩展规则与观测边界')}<Icon name={extended?'chevron-down':'chevron-right'} size={13}/></button>
-      {extended && <div className="extension-controls">
+      <div className="extension-controls">
         {[[ 'max_disp',t('全局位移'),q?.step_disp,t('mm/步')],['max_jerk',t('全局三阶差分'),q?.jerk,t('mm/步³')]].map(([k,label,quant,unit])=>
           <div key={k}><label><input type="checkbox" checked={g[k]!=null} data-testid={'global-'+k}
             onChange={e=>globalChange(k,e.target.checked?(quant?.p95??.01):null,e.target.checked)}/>{label}{t('上限')}</label>
@@ -110,15 +128,12 @@ export const RuleConsole=React.memo(function RuleConsole({rule,zones,selectedId,
         {rule.l2_high_release.enabled && <label className="field-inline">{t('相对支撑面高度 (m)')}<input type="number" min="0" step=".01"
           value={rule.l2_high_release.min_height} onChange={e=>{if(e.target.value!=='' && e.target.valueAsNumber>=0)
             onChange({l2_high_release:{enabled:true,min_height:e.target.valueAsNumber}});}}/></label>}
-        <label><input data-testid="require-force" type="checkbox" checked={!!g.require_contact_force}
-          onChange={e=>globalChange('require_contact_force',e.target.checked)}/>{t('要求检测接触力')} <code>contact_force</code></label>
         <label><input type="checkbox" checked={!!g.require_non_target_displacement}
           onChange={e=>globalChange('require_non_target_displacement',e.target.checked)}/>{t('要求非目标物位移')}</label>
         <label className="field-inline">{t('阈值来源')}<select value={rule.threshold_source}
           onChange={e=>onChange({threshold_source:e.target.value})}><option value="engineering_rule">{t('工程规则')}</option>
           <option value="statistical_quantile">{t('样本分位数')}</option><option value="standard_reference">{t('标准参考')}</option></select></label>
-        <p>{t('末端位置可实测。未采集接触力，启用相应条款的轨迹归入未知。')}</p>
-      </div>}
-    </div>
-  </section>;
-});
+      </div>
+      <details><summary>{t('2D 俯视')}</summary>{children}</details>
+    </div>;
+}

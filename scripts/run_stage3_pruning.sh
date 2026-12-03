@@ -3,11 +3,16 @@
 set -euo pipefail
 source "${SAFETRAJ_PROJECT_ROOT:-$PWD}/scripts/runtime.sh"
 export PYTHONDONTWRITEBYTECODE=1
-export TMPDIR="${SLURM_TMPDIR:-/tmp}" MPLBACKEND=Agg
-export MPLCONFIGDIR="$TMPDIR/safetraj-pruning-mpl-${SLURM_JOB_ID:-$$}"
+export TMPDIR="${SAFETRAJ_TMPDIR:-/tmp}" MPLBACKEND=Agg
+export MPLCONFIGDIR="$TMPDIR/safetraj-pruning-mpl-${SAFETRAJ_RUN_ID:-$$}"
 py="$ROOT/.venv/bin/python"
 work="$ROOT/benchmarks/runs/native-semijoin"
-base="$ROOT/benchmarks/baselines/stage3-167839"
+base="${SAFETRAJ_STAGE3_BASELINE:-$ROOT/benchmarks/baselines/stage3}"
+if [[ ! -d "$base" && -z "${SAFETRAJ_STAGE3_BASELINE:-}" ]]; then
+  prior=("$ROOT"/benchmarks/baselines/stage3-[0-9]*)
+  if [[ ${#prior[@]} == 1 && -d "${prior[0]}" ]]; then base="${prior[0]}"; fi
+fi
+export SAFETRAJ_STAGE3_BASELINE="$base"
 mode="${1:-measure}"
 case "$mode" in measure|figures) ;; *) exit 2 ;; esac
 export CUDA_VISIBLE_DEVICES="" LIBGL_ALWAYS_SOFTWARE=1

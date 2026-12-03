@@ -33,3 +33,15 @@ scripts/calibrate.sbatch
 .aws/
 .codex/
 .agents/
+
+# Local distributions, checkout-specific reports, and raw robot assets.
+/benchmarks/dbs/
+/SafeTraj-SQL-项目交接.md
+/safetraj-sql-demo-data-*.zip
+/SHA256SUMS.txt
+*.mp4
+*.glb
+*.sbatch
+/scripts/run_stage4_cpu.sh
+!frontend/dist/
+!frontend/dist/**

@@ -1,21 +1,13 @@
 """One checkout-local bootstrap and single-port server for Windows, Linux and macOS."""
-import argparse
 import hashlib
 import os
 from pathlib import Path
-import socket
 import subprocess
 import sys
-import threading
-import time
-import urllib.error
-import urllib.request
-import webbrowser
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from fetch_data import fetch,install_lock
-from safetraj.release_io import read_json
+from fetch_data import install_lock
 
 
 def setup_environment():
@@ -33,7 +25,7 @@ def bootstrap(args):
     with install_lock(ROOT/".cache/bootstrap.lock"):
         if not python.is_file():
             subprocess.run([sys.executable,"-m","venv",str(venv)],check=True)
-        requirements=ROOT/"requirements.txt"; digest=hashlib.sha256(requirements.read_bytes()).hexdigest()
+        requirements=ROOT/"requirements-demo.txt"; digest=hashlib.sha256(requirements.read_bytes()).hexdigest()
         stamp=venv/".safetraj-requirements.sha256"
         if not stamp.is_file() or stamp.read_text(encoding="utf-8").strip()!=digest:
             pinned=[r.split("==",1) for r in requirements.read_text(encoding="utf-8").splitlines() if r and not r.startswith("#")]
@@ -42,60 +34,24 @@ def bootstrap(args):
             if result.returncode:
                 subprocess.run([str(python),"-m","pip","--disable-pip-version-check","install","-r",str(requirements)],check=True)
             stamp.write_text(digest+"\n",encoding="utf-8")
-    cmd=[str(python),str(Path(__file__).resolve()),"--serve",*args]
+    cmd=[str(python),str(ROOT/"run_demo.py"),*args]
     if os.name!="nt":os.execv(str(python),cmd)
     return subprocess.call(cmd)
 
 
-def serve(options):
-    if "SAFETRAJ_DB" not in os.environ:
-        data=Path(os.environ.get("SAFETRAJ_DATA_DIR",ROOT/"data"))
-        config=Path(os.environ.get("SAFETRAJ_RELEASE_CONFIG",ROOT/"data_release.json"))
-        print("Data:",fetch(data,read_json(config),options.local_zip),flush=True)
-    from uvicorn import Config,Server
-    host=os.environ.get("SAFETRAJ_HOST","127.0.0.1")
-    if not 0<=options.port<=65535:raise ValueError("PORT must be between 0 and 65535")
-    with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as listener:
-        if os.name=="nt":listener.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
-        for port in range(options.port,min(options.port+100,65536)):
-            try:listener.bind((host,port));break
-            except OSError as exc:
-                import errno
-                if exc.errno not in (errno.EADDRINUSE,10048):raise
-        else:raise OSError("No free port in the selected range")
-        listener.listen(128)
-        actual=listener.getsockname()[1]
-        local=f"http://127.0.0.1:{actual}"
-        url=local+"/?lang="+options.language
-        def when_ready():
-            opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            for _ in range(300):
-                try:
-                    with opener.open(local+"/api/meta",timeout=1) as response:
-                        if response.status==200:
-                            print("SafeTraj-SQL ready at "+url,flush=True)
-                            if options.open_browser:webbrowser.open(url)
-                            return
-                except OSError:time.sleep(.2)
-        t=threading.Thread(target=when_ready,daemon=True);t.start()
-        server=Server(Config("safetraj.api:app",host=host,port=actual,access_log=False))
-        server.run(sockets=[listener])
-        return 0 if server.started else 1
-
-
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("language",choices=("zh","en"),nargs="?",default="zh")
-    p.add_argument("--port",type=int,default=os.environ.get("PORT","8000"))
-    p.add_argument("--local-zip",type=Path)
-    p.add_argument("--serve",action="store_true",help=argparse.SUPPRESS)
-    toggle=p.add_mutually_exclusive_group()
-    toggle.add_argument("--open",dest="open_browser",action="store_true")
-    toggle.add_argument("--no-browser",dest="open_browser",action="store_false")
-    p.set_defaults(open_browser=os.name=="nt")
-    opt=p.parse_args()
+    args = sys.argv[1:]
+    if "--serve" in args:
+        from run_demo import main as run
+        args.remove("--serve")
+        return run(["--next-port", *args])
+    if "--help" in args or "-h" in args or "--check-only" in args:
+        from run_demo import main as run
+        return run(args)
     setup_environment()
-    return serve(opt) if opt.serve else bootstrap(sys.argv[1:])
+    if os.name == "nt" and "--open" not in args and "--no-browser" not in args:
+        args = ["--open", *args]
+    return bootstrap(args)
 
 
 if __name__=="__main__":

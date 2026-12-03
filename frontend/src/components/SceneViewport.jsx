@@ -1,4 +1,4 @@
-import {useText} from './locale';
+import {useLanguage, useText} from './locale';
 import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createWorkbench } from '../workbenchScene';
 import './viewport.css';
@@ -23,6 +23,8 @@ export const SceneViewport = memo(function SceneViewport({
   referenceEnabled=false, onReferenceToggle, sceneBounds,
 }) {
   const t=useText();
+  const lang=useLanguage();
+  const title=lang==='en' ? '3D Policy & Arm Trajectory (Static Tabletop t=0)' : '三维规则与机械臂轨迹（桌面道具为初态 t=0）';
   const host = useRef(null), engine = useRef(null);
   const [robot,setRobot]=useState(true);
   const [real, setReal] = useState(true);
@@ -98,7 +100,7 @@ export const SceneViewport = memo(function SceneViewport({
     layout?.available ? t('物体包围盒') : t('参考网格');
   return <section className="vp-panel" data-testid="scene-viewport" aria-label={t('三维工作台')}>
     <header className="vp-heading">
-      <div className="vp-heading-title"><ViewIcon type="cube"/><h2>{t('三维工作台')}</h2><span className="vp-model-kind">{sceneLabel}</span></div>
+      <div className="vp-heading-title"><ViewIcon type="cube"/><h2>{title}</h2>{!layout?.glb_url && <span className="vp-model-kind">{sceneLabel}</span>}</div>
       <div className="vp-tools" aria-label={t('三维视口工具')}>
         <div className="vp-view-group" aria-label={t('相机视角')}>
           {VIEWS.map(([key,label]) => <button type="button" key={key} data-testid={'view-'+key} aria-pressed={view===key}
@@ -125,12 +127,15 @@ export const SceneViewport = memo(function SceneViewport({
     </header>
     <div className="vp-stage">
       <div ref={host} className="vp-host world-host"/>
+      {modelStatus==='loading' && <div className="vp-load-strip" data-testid="scene-loading" role="status">
+        {lang==='en' ? 'Loading tabletop model…' : '正在载入桌面模型…'}
+      </div>}
       {failed && <div className="vp-unavailable" role="status">
         <span>{t('浏览器的三维视口暂不可用')}</span>
         <button type="button" onClick={()=>{setFailed(false);setAttempt(v=>v+1);}}>{t('重新加载')}</button>
       </div>}
       <div className="vp-legend" aria-label={t('轨迹图例')}>
-        <span><i className="vp-line-normal"/>{t('末端轨迹')}</span><span><i className="vp-line-hit"/>{t('违规段')}</span>
+        <span><i className="vp-line-normal"/>{t('末端轨迹')}</span><span><i className="vp-line-hit"/>{lang==='en' ? 'Review interval' : '送审区间'}</span>
         {referenceEnabled && <span><i className="vp-line-ref"/>{t('参考轨迹')}</span>}
       </div>
     </div>

@@ -1,0 +1,5 @@
+duckdb==1.4.3
+fastapi==0.115.12
+starlette==0.46.2
+pydantic==2.10.3
+uvicorn==0.34.2

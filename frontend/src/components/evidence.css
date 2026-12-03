@@ -50,6 +50,7 @@
   max-width: 100%; max-height: 100%;
 }
 .ed-cameras video { display: block; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
+.ed-paused-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .ed-empty { color: var(--ed-muted); font-size: 12px; }
 .ed-transport { padding: 6px 14px 8px; border-top: 1px solid var(--ed-line); }
 .ed-scrub { position: relative; height: 15px; margin-bottom: 4px; }

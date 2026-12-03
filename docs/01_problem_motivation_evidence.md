@@ -53,7 +53,7 @@
 
 OpenVLA 的 `no_noops` 生成程序在推进仿真前跳过无操作。回放按每秒 20 帧同步，不能由此还原原始操作者停顿时长或瞬时物理速度。数据库的清洗单位是整条轨迹，定位证据的单位是采样步。清册 SHA-256 对有序的 `(episode_id, num_frames)` 计算，只标识这份清册；它不对所有原始传感器字节作内容校验。此前在其他规则下作出的判断只保留累计结果，现版清单无法逐项还原当时的规则或判断理由。[公开 RLDS schema][schema] · [OpenVLA 生成代码][replay] · [本地入库实现](../safetraj/ingest.py) · [查询与清单实现](../safetraj/engine.py)
 
-**可以写进系统论文的本地证据。** 四套件全源清点为 **1,693 条、273,465 个观测步**。已验收的是其中每套件取两条的 **8 条、1,304 步**。25 组查询均与逐帧对照一致。Spatial 首分片第 0 条原生示范有 110 步，在 x∈[−0.25, 0.05]、y∈[−0.15, 0.15]、z∈[0.85, 1.10] 米且位移严格大于 0.010 米/步时，落在第 **20–26 步，共 7/109 个可计算位移的步**。限定该任务后，有资格/粗筛候选/命中均为 **1 条**，两条路径的双向差集都为空。它支持精确定位和结果一致性。全库发生率、加速比和清洗后的模型收益仍缺相应实验。[既有自检记录](../logs/167222/selfcheck.json) · [浏览器验收](../logs/167222/browser/acceptance.json)
+**可以写进系统论文的本地证据。** 四套件全源清点为 **1,693 条、273,465 个观测步**。已验收的是其中每套件取两条的 **8 条、1,304 步**。25 组查询均与逐帧对照一致。Spatial 首分片第 0 条原生示范有 110 步，在 x∈[−0.25, 0.05]、y∈[−0.15, 0.15]、z∈[0.85, 1.10] 米且位移严格大于 0.010 米/步时，落在第 **20–26 步，共 7/109 个可计算位移的步**。限定该任务后，有资格/粗筛候选/命中均为 **1 条**，两条路径的双向差集都为空。它支持精确定位和结果一致性。全库发生率、加速比和清洗后的模型收益仍缺相应实验。[自检脚本](../scripts/selfcheck.py) · [浏览器验收脚本](../scripts/browser_check.py)
 
 ## 4. 相邻系统及论文表述边界
 
@@ -84,7 +84,7 @@ OpenVLA 的 `no_noops` 生成程序在推进仿真前跳过无操作。回放按
 | **P1 · 数据库问题** | “Robot demonstrations are stored as episodes, but data curators need to retrieve short, task-scoped events across state tables and camera streams.” | 全段只讲数据组织与访问。用「给定任务、三维框、步位移阈值，返回哪些步及相应画面」定义查询。用 LeRobot 或 Robo-DM 说明按轨归档与按步取证的粒度差。不要以机器人控制或事故故事开头。[LeRobot][lerobot] · [Robo-DM][robo] |
 | **P2 · 谁需要这个查询** | “An episode-level outcome tells the curator little about which part of a demonstration merits review.” | 用 LIBERO-Safety 的人工审核流程说明现实用户动作；需要数字时用 SafeVLA-Bench 的一个成功/安全差距并交代分母。ISO 的应用层视角可用一句带过。说明本地能观测末端位置与逐步位移。[LIBERO-Safety][libsafe] · [SafeVLA-Bench][safe] · [ISO Part 2][i2v] |
 | **P3 · 前人能力和本文选择** | “Catalog SQL, episode-to-frame readers, and sketch-based video retrieval already provide building blocks for this workflow.” | 各用半句承认一项前人能力。随后写明同帧谓词如何贯穿候选筛选、精算区间、同步回看与决定留档。篇幅紧时选最接近的 Daft 与 SketchQL，勿堆品牌。[Rerun][rerun] · [Daft][daft] · [SketchQL Demo][sketchd] |
-| **P4 · 观众做什么，获得什么** | “Visitors draw a 3D zone, inspect the exact matching steps in synchronized views, and export their episode-level decisions.” | 沿用同一个 Spatial 用例，让观众改框或阈值、观察候选和命中、跳到 20–26 步核对画面，再导出清单。用 8 条校准库的 25 组一致性检验支撑正确性。若后续取得多规模、不同选择率、同结果的延迟分布，再加入性能主张。[本地自检](../logs/167222/selfcheck.json) |
+| **P4 · 观众做什么，获得什么** | “Visitors draw a 3D zone, inspect the exact matching steps in synchronized views, and export their episode-level decisions.” | 沿用同一个 Spatial 用例，让观众改框或阈值、观察候选和命中、跳到 20–26 步核对画面，再导出清单。用 8 条校准库的 25 组一致性检验支撑正确性。若后续取得多规模、不同选择率、同结果的延迟分布，再加入性能主张。[自检脚本](../scripts/selfcheck.py) |
 
 DASFAA 2027 的 Demo 征稿明确接受 database for AI，评审关注实用性、功能、观众参与、创新性和成功用例，**英文 LNCS 最多 4 页，含参考文献**。投稿时可从下列证据选用最贴近工作负载的几项，完整来源留作团队核查。[Demo Track 官方征稿][cfp]
 

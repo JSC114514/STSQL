@@ -135,7 +135,7 @@ def clean_launch(config,archive,dist,output):
     """Start a fresh checkout through start.sh without the development venv or node_modules."""
     with tempfile.TemporaryDirectory(prefix="safetraj-first-run-") as name:
         folder=Path(name)
-        for filename in ("requirements.txt","start.sh"):
+        for filename in ("requirements.txt","requirements-demo.txt","start.sh","run_demo.py"):
             shutil.copy2(ROOT/filename,folder/filename)
         shutil.copy2(config,folder/"data_release.json")
         shutil.copytree(ROOT/"safetraj",folder/"safetraj",ignore=shutil.ignore_patterns("__pycache__"))
@@ -162,7 +162,7 @@ def clean_launch(config,archive,dist,output):
                     assert client.get("/").status_code==200
                     assert client.get("/api/meta").json()["source_dataset"]["inventory_sha256"]==read_json(config)["inventory_sha256"]
                 stamp=folder/".venv/.safetraj-requirements.sha256"
-                assert stamp.read_text(encoding="utf-8").strip()==sha256_file(folder/"requirements.txt")
+                assert stamp.read_text(encoding="utf-8").strip()==sha256_file(folder/"requirements-demo.txt")
                 assert (folder/".cache/pip").is_dir() and (folder/"var/curation.sqlite3").is_file()
                 result=dict(status="passed",seconds=time.perf_counter()-started,local_regular_current=not (folder/"data/current").is_symlink(),frontend_http=200,locale="en")
                 output.write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "${SAFETRAJ_PROJECT_ROOT:-$PWD}/scripts/runtime.sh"
-export CUDA_VISIBLE_DEVICES="" LIBGL_ALWAYS_SOFTWARE=1 PYTHONDONTWRITEBYTECODE=1 TMPDIR="${SLURM_TMPDIR:-/tmp}"
+export CUDA_VISIBLE_DEVICES="" LIBGL_ALWAYS_SOFTWARE=1 PYTHONDONTWRITEBYTECODE=1 TMPDIR="${SAFETRAJ_TMPDIR:-/tmp}"
 work="${SAFETRAJ_STAGE35_WORK:-$ROOT/logs/stage35-data}"
 py="$ROOT/.venv/bin/python"
 id="$(cat "$work/release_id.txt")"

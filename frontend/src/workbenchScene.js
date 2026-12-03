@@ -100,7 +100,7 @@ export function createWorkbench(host, callbacks, {workstation = false} = {}) {
   let dragStart=null;
   const projected=V(), projectedTip=V();
   let projectionDirty = true;
-  const modelLayer=createModelLayer(renderer,camera,invalidate,callbacks.modelStatus);
+  const modelLayer=createModelLayer(renderer,camera,invalidate,callbacks.modelStatus,workstation);
   // 在同一次屏幕绘制中恢复缓存的颜色和深度，夹爪经过桌面或柜门后方时仍会被遮挡。
   const backdropMaterial = new THREE.ShaderMaterial({
     uniforms: { colorMap: {value: null}, depthMap: {value: modelLayer.depthTexture} },
@@ -108,6 +108,9 @@ export function createWorkbench(host, callbacks, {workstation = false} = {}) {
     fragmentShader: [
       'varying vec2 tc; uniform sampler2D colorMap, depthMap;',
       'void main(){gl_FragColor=texture2D(colorMap,tc); gl_FragDepth=texture2D(depthMap,tc).r;',
+      // Only the static tabletop uses this material. The arm, overlays and video keep their recorded colors.
+      'float luma=dot(gl_FragColor.rgb,vec3(0.2126,0.7152,0.0722));',
+      'gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(luma),0.22);',
       '#include <colorspace_fragment>',
       '}',
     ].join('\n'),

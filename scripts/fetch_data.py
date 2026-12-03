@@ -19,7 +19,7 @@ import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from safetraj.release_io import read_json,safe_name,sha256_file,verify_directory
+from safetraj.release_io import inventory,read_json,safe_name,sha256_file,verify_directory
 
 
 @contextmanager
@@ -44,12 +44,21 @@ def install_lock(path):
             else:fcntl.flock(file,fcntl.LOCK_UN)
 
 
-def matches(path,cfg):
+def verify_installed(path, cfg):
+    report = verify_directory(path, cfg)
+    count = len(inventory(report)) + 1  # Include build_report.json itself.
+    total = report["bytes"]["total"]
+    if ("file_count" in cfg and count != cfg["file_count"]) or total != cfg["unpacked_bytes"]:
+        raise ValueError(f"Unexpected file inventory: {count} files, {total} bytes")
+    return count, total
+
+
+def matches(path, cfg):
     try:
-        report=path/"build_report.json"
-        return (read_json(report)["inventory_sha256"]==cfg["inventory_sha256"] and
-                sha256_file(report)==cfg["build_report_sha256"] and (path/"safetraj.duckdb").is_file())
-    except (OSError,ValueError,KeyError):return False
+        verify_installed(path, cfg)
+        return True
+    except (OSError, ValueError, KeyError):
+        return False
 
 
 def release_url(cfg):
@@ -104,9 +113,13 @@ def download(url,part,cfg):
         time.sleep(2**attempt)
 
 
-def unpack(archive,stage,cfg):
+def verify_archive(archive,cfg):
     if archive.stat().st_size!=cfg["archive_bytes"] or sha256_file(archive)!=cfg["archive_sha256"]:
         raise ValueError("Archive length or SHA-256 does not match the release descriptor")
+
+
+def unpack(archive,stage,cfg):
+    verify_archive(archive,cfg)
     with zipfile.ZipFile(archive) as z:
         items=z.infolist();names=[safe_name(i.filename) for i in items]
         if len(names)!=len(set(n.casefold() for n in names)):raise ValueError("Duplicate archive path")
@@ -117,7 +130,7 @@ def unpack(archive,stage,cfg):
                 raise ValueError(f"Expected an ordinary file: {name}")
             dest=stage/name;dest.parent.mkdir(parents=True,exist_ok=True)
             with z.open(item) as src,dest.open("xb") as out:shutil.copyfileobj(src,out,1024*1024)
-    verify_directory(stage,cfg)
+    verify_installed(stage,cfg)
 
 
 def install(stage,data,cfg):
@@ -149,15 +162,21 @@ def install(stage,data,cfg):
     if prior.exists():shutil.rmtree(prior)
 
 
-def fetch(data,cfg,archive=None):
-    if matches(data/"current",cfg):return "ready"
+def fetch(data,cfg,archive=None,*,download_url=None):
+    def ready():
+        if not matches(data/"current",cfg):
+            return False
+        if archive is not None:
+            verify_archive(archive,cfg)
+        return True
+    if ready():return "ready"
     data.mkdir(parents=True,exist_ok=True)
     with install_lock(data/".install.lock"):
-        if matches(data/"current",cfg):return "ready"
+        if ready():return "ready"
         for key in ("release_id","archive_name"):
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*",cfg[key]):raise ValueError("Invalid release identifier")
         part=data/("."+cfg["archive_name"]+".part")
-        if archive is None:download(release_url(cfg),part,cfg)
+        if archive is None:download(download_url or release_url(cfg),part,cfg)
         with tempfile.TemporaryDirectory(prefix=".install-",dir=data) as tmp:
             stage=Path(tmp)/"release";stage.mkdir()
             unpack(archive or part,stage,cfg);install(stage,data,cfg)

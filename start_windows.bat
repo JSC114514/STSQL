@@ -1,17 +1,19 @@
 @echo off
 setlocal
-cd /d "%~dp0"
 set "PYTHONUTF8=1"
 set "PIP_CACHE_DIR=%~dp0.cache\pip"
-set "SAFETRAJ_CURATION_DB=%~dp0var\curation.sqlite3"
+if exist "%~dp0.venv\Scripts\python.exe" goto use_venv
 py -3 -c "import sys;sys.exit(sys.version_info<(3,10))" >nul 2>&1
 if errorlevel 1 goto try_python
-py -3 scripts\start_local.py %*
+py -3 "%~dp0scripts\start_local.py" %*
 goto finish
 :try_python
 python -c "import sys;sys.exit(sys.version_info<(3,10))" >nul 2>&1
 if errorlevel 1 goto no_python
-python scripts\start_local.py %*
+python "%~dp0scripts\start_local.py" %*
+goto finish
+:use_venv
+"%~dp0.venv\Scripts\python.exe" "%~dp0scripts\start_local.py" %*
 :finish
 set "rc=%ERRORLEVEL%"
 if not "%rc%"=="0" pause

@@ -146,3 +146,9 @@
   .vp-tools { margin-left: auto; }
   .vp-footer .vp-coord-note { display: none; }
 }
+
+.vp-load-strip {
+  position: absolute; z-index: 3; top: 48px; left: 14px; pointer-events: none;
+  background: #fff; border-left: 3px solid #2563eb; padding: 2px 8px;
+  color: #294464; font-size: 11px; line-height: 16px;
+}

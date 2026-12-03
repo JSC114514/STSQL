@@ -1,5 +1,5 @@
 import {useText,useLanguage,zoneLabel} from './locale';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FrameEvidenceChart, mergedRanges } from './FrameEvidenceChart';
 import { Icon } from './Icon';
 import './evidence.css';
@@ -95,7 +95,7 @@ function EvidenceIntervals({intervals, l2Candidates, verdict, missingSignals, on
   return <div className="ed-navigation">
     <div className="ed-interval-line">
       <span className="ed-nav-title">{t('命中区间')}</span>
-      <div className="ed-chips" aria-label={t('违规区间')}>
+      <div className="ed-chips" aria-label={t('命中区间')}>
         {intervals.length===0 && <span className="ed-none">{verdict==='U'
           ? t('不可判')+(missingSignals.length?t(' · 缺少 ')+missingSignals.join(t('、')):'')
           : t('无命中区间')}</span>}
@@ -133,7 +133,7 @@ function ReviewControls({episodeId, decision, onDecision, onAdopt, onHistory, bu
     <div className="ed-review-head">
       <span className="ed-nav-title">{t('人工裁定')}</span>
       <div className="ed-decisions" role="group" aria-label={t('本轨迹人工裁定')}>
-        {DECISIONS.map(([id,label,icon])=><button type="button" key={id} data-testid={'decide-'+id}
+        {DECISIONS.map(([id,label,icon])=><button type="button" key={id} data-testid={'decision-'+id}
           aria-pressed={(decision?.human_decision || 'pending')===id} className={'ed-decision '+id}
           onClick={()=>onDecision(id,note)} disabled={busy || !canDecide || !episodeId}>
           <Icon name={icon} size={13}/>{t(label)}</button>)}
@@ -150,6 +150,37 @@ function ReviewControls({episodeId, decision, onDecision, onAdopt, onHistory, bu
   </div>;
 }
 
+function PausedVideoFrame({videoRef,step,fps}) {
+  const frame=useRef(null);
+  useLayoutEffect(()=>{
+    const video=videoRef.current,canvas=frame.current;
+    if(!video || !canvas)return;
+    let ticket;
+    function paint() {
+      if(video.readyState<2 || video.seeking || Math.round(video.currentTime*fps)!==step)return;
+      const context=canvas.getContext('2d');
+      if(!context)return;
+      context.drawImage(video,0,0,canvas.width,canvas.height);
+      canvas.hidden=false;
+    }
+    function onFrame(_,metadata) {
+      if(Math.round(metadata.mediaTime*fps)===step)paint();
+      else ticket=video.requestVideoFrameCallback(onFrame);
+    }
+    canvas.hidden=true;
+    paint();
+    if(video.requestVideoFrameCallback)ticket=video.requestVideoFrameCallback(onFrame);
+    video.addEventListener('seeked',paint);
+    video.addEventListener('loadeddata',paint);
+    return ()=>{
+      if(ticket!=null)video.cancelVideoFrameCallback(ticket);
+      video.removeEventListener('seeked',paint);
+      video.removeEventListener('loadeddata',paint);
+    };
+  },[step,fps,videoRef]);
+  return <canvas ref={frame} width="512" height="256" className="ed-paused-frame" aria-hidden="true" hidden/>;
+}
+
 export function EvidenceDeck({episode, clock, intervals = EMPTY, l2Candidates = EMPTY, verdict, decision,
   onDecision, onAdopt, onHistory, busy, canDecide, missingSignals = EMPTY}) {
   const t=useText();
@@ -161,13 +192,14 @@ export function EvidenceDeck({episode, clock, intervals = EMPTY, l2Candidates = 
   const unit = field==='jerk_step' ? t('mm/步³') : t('mm/步');
   return <div className="evidence-deck" data-testid="evidence-deck">
     <section className="ed-media" aria-label={t('同步证据回放')}>
-      <header className="ed-panel-head"><h2><Icon name="video" size={17}/>{t('证据回放')}</h2>
+      <header className="ed-panel-head"><h2><Icon name="video" size={17}/>{(episode?.video_url?t('双视角实录（物体实时运动证据）'):t('数值证据'))}</h2>
         <span className="ed-spec">{episode?.video_url?'512 × 256 · 20 fps':episode?'20 fps':'—'}</span>
       </header>
       <div className={'ed-surface '+(episode?.video_url?'has-video':'')}>
         {episode?.video_url ? <div className="ed-cameras">
           <video key={episode.episode_id} data-testid="episode-video" width="512" height="256" aria-label={t('前视与腕部同步视频')}
             muted playsInline preload="auto" ref={clock.videoRef} src={episode.video_url} loop={clock.loop} onClick={clock.toggle}/>
+          {!clock.playing && <PausedVideoFrame key={'frame-'+episode.episode_id} videoRef={clock.videoRef} step={clock.step} fps={episode.video_fps}/>}
           <span className="ed-camera ed-camera-front">{t('前视')}</span>
           <span className="ed-camera ed-camera-wrist">{t('腕部')}</span>
         </div> : episode ? <Telemetry frame={frame} step={clock.step} hit={hit} verdict={verdict} missingSignals={missingSignals}/>

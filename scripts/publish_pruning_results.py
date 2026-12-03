@@ -12,7 +12,7 @@ from stage3_report import render
 
 ROOT=Path(__file__).resolve().parents[1]
 BENCH=ROOT/"benchmarks"
-BASE=BENCH/"baselines/stage3-167839"
+BASE=Path(os.environ.get("SAFETRAJ_STAGE3_BASELINE",BENCH/"baselines/stage3"))
 
 
 def read(path):

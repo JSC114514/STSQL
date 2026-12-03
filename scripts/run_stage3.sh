@@ -3,10 +3,10 @@
 set -euo pipefail
 source "${SAFETRAJ_PROJECT_ROOT:-$PWD}/scripts/runtime.sh"
 export CUDA_VISIBLE_DEVICES="" LIBGL_ALWAYS_SOFTWARE=1 PYTHONDONTWRITEBYTECODE=1
-export TMPDIR="${SLURM_TMPDIR:-/tmp}" MPLBACKEND=Agg
+export TMPDIR="${SAFETRAJ_TMPDIR:-/tmp}" MPLBACKEND=Agg
 : "${SAFETRAJ_RLDS_DIR:?Set the parent of the read-only RLDS suites}"
 mkdir -p benchmarks
-export MPLCONFIGDIR="$TMPDIR/safetraj-mpl-${SLURM_JOB_ID:-$$}"
+export MPLCONFIGDIR="$TMPDIR/safetraj-mpl-${SAFETRAJ_RUN_ID:-$$}"
 py="$ROOT/.venv/bin/python"
 case "${1:-all}" in all|ui|benchmark|figures|presentation) ;; *) echo "Use all, ui, benchmark, figures or presentation" >&2; exit 2 ;; esac
 stage="${1:-all}"

@@ -297,7 +297,7 @@ if __name__=="__main__":
     p.add_argument("--release",type=Path,required=True);p.add_argument("--out",type=Path,required=True)
     p.add_argument("--entry-from",type=Path,help="Retake only the captioned entry from a previously verified playback report")
     a=p.parse_args();out=a.out.resolve();out.mkdir(parents=True,exist_ok=True)
-    report={"errors":[],"screenshots":{},"job":os.getenv("SLURM_JOB_ID"),"status":"running",
+    report={"errors":[],"screenshots":{},"job":os.getenv("SAFETRAJ_RUN_ID"),"status":"running",
             "inventory_sha256":json.loads((a.release/"build_report.json").read_text(encoding="utf-8"))["inventory_sha256"]}
     try:
         with tempfile.TemporaryDirectory() as td:

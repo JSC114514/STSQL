@@ -22,3 +22,6 @@ benchmarks/
 dist_release/
 .cache/
 .tools/
+
+!run_demo.py
+!requirements-demo.txt

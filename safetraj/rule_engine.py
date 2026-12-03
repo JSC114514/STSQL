@@ -5,6 +5,7 @@ import json
 import re
 import time
 
+from .clause_logic import declarations, evaluate_episode, sparse_truth
 from .query_model import BOUND_KEYS, Stage1Query, snapshot_hash
 
 
@@ -61,15 +62,6 @@ def _box_overlap():
     return " AND ".join(f"t.min_{axis} <= r.{axis}1 AND t.max_{axis} >= r.{axis}0" for axis in "xyz")
 
 
-def _summary_select():
-    # A speed peak can fall outside its box. Spatial overlap only establishes candidacy.
-    return f"""SELECT DISTINCT t.episode_id FROM traj_index t CROSS JOIN rules r
-               WHERE t.suite = ? AND t.task_id = ?
-                 AND ((r.kind IN ('keep_out','speed_zone') AND ({_box_overlap()}))
-                   OR (r.kind = 'global_disp' AND t.max_step_disp > r.dlim)
-                   OR (r.kind = 'global_jerk' AND t.max_jerk_step > r.jlim))"""
-
-
 def _point(prefix):
     return " AND ".join(f"f.{prefix}{ax} BETWEEN r.{ax}0 AND r.{ax}1" for ax in "xyz")
 
@@ -91,54 +83,6 @@ def _segment():
     # CASE 避免对与盒不相交的线段进行除法；首步单独以实际端点判定。
     return (f"CASE WHEN f.step = 0 THEN ({_point('ee_')}) "
             f"WHEN ({has_prev}) AND ({' AND '.join(aabb)}) THEN {enter} <= {leave} ELSE FALSE END")
-
-
-def _exact_runs(fetch, rule, task, rules):
-    geom = _point("ee_") if rule.geometry_mode == "point" else _segment()
-    if rule.geometry_mode == "point":
-        match_kind = "'point'"
-    else:
-        match_kind = (
-            f"CASE WHEN f.step=0 THEN 'point' WHEN ({_point('ee_')}) OR ({_point('prev_')}) "
-            "THEN 'segment_endpoint' ELSE 'segment_crossing' END"
-        )
-    params = [value for row in rules for value in row]
-    scope = [task["suite"], task["task_id"]]
-    ctes = _rules_cte(rules)
-    join = ""
-    output = "SELECT * FROM runs"
-    if rule.strategy == "summary_pruned":
-        # The same database-local candidate relation drives the frame semi-join and the funnel.
-        # A candidate with no exact run has a NULL zone_id and is reported as a false positive.
-        ctes += f", candidates AS MATERIALIZED ({_summary_select()})"
-        params.extend(scope)
-        join = "SEMI JOIN candidates USING (episode_id)"
-        output = """SELECT c.episode_id, r.zone_id, r.kind, r.match_kind, r.first_step,
-                           r.last_step, r.peak_disp, r.peak_jerk
-                    FROM candidates c LEFT JOIN runs r USING (episode_id)"""
-    params.extend(scope)
-    sql = f"""WITH {ctes},
-        matched AS (
-            SELECT f.episode_id, f.step, f.step_disp, f.jerk_step, r.zone_id, r.kind,
-                   CASE WHEN r.kind IN ('global_disp','global_jerk') THEN 'global_step'
-                        ELSE {match_kind} END AS match_kind
-            FROM frames f {join} CROSS JOIN rules r
-            WHERE f.suite = ? AND f.task_id = ?
-              AND CASE WHEN r.kind='global_disp' THEN f.step_disp > r.dlim
-                       WHEN r.kind='global_jerk' THEN f.jerk_step > r.jlim
-                       ELSE ({geom}) AND (r.kind='keep_out' OR f.step_disp > r.dlim OR f.jerk_step > r.jlim)
-                  END
-        ), marked AS (
-            SELECT *, step - row_number() OVER (
-                PARTITION BY episode_id, zone_id, match_kind ORDER BY step
-            ) AS run FROM matched
-        ), runs AS (
-            SELECT episode_id, zone_id, kind, match_kind, min(step) AS first_step, max(step) AS last_step,
-                   max(step_disp) AS peak_disp, max(jerk_step) AS peak_jerk
-            FROM marked GROUP BY episode_id, zone_id, kind, match_kind, run
-        )
-        {output} ORDER BY episode_id, first_step, last_step, zone_id, match_kind"""
-    return fetch(sql, params)
 
 
 def _sql_quote(value):
@@ -166,15 +110,23 @@ def _safety_sql(rule, task, rules):
                 condition += " AND (" + " OR ".join(terms) + ")"
         label = _sql_quote(names.get(zone_id, zone_id))
         conditions.append(f"RULE({_sql_quote(zone_id)}, {label}, {condition})")
-    required = ", ".join(_sql_quote(s) for s in rule.required_signals())
-    predicates = ",\n        ".join(conditions) or "FALSE"
+    for signal in sorted(rule.physical_signals()):
+        clause_id = _sql_quote(signal)
+        conditions.append(f"CLAUSE({clause_id}, OBSERVED_PREDICATE_OR_NULL({clause_id}))")
+    if rule.combinator == "AND":
+        joint = "\n        AND ".join(f"({term})" for term in conditions)
+        expression = f"EXISTS_STEP_3VL(\n        {joint})" if conditions else "FALSE"
+    else:
+        expression = "\n        OR ".join(f"EXISTS_STEP_3VL({term})" for term in conditions) or "FALSE"
     lines = [
+        "-- Strong Kleene evaluation; TRUE or UNKNOWN = TRUE, FALSE and UNKNOWN = FALSE.",
+        "-- EXISTS_STEP_3VL: a true step wins; otherwise an unknown step leaves UNKNOWN.",
         "SELECT episode_id,",
-        f"  CASE WHEN NOT AUDITABLE([{required}]) THEN 'U'",
-        f"       WHEN ANY_STEP_MATCHES(\n        {predicates}) THEN 'H'",
-        "       ELSE 'S' END AS rule_verdict",
-        "FROM episodes",
-        f"WHERE suite = {_sql_quote(task['suite'])} AND task_id = {_sql_quote(task['task_id'])};",
+        f"  CASE ({expression})",
+        "    WHEN TRUE THEN 'H' WHEN FALSE THEN 'S' ELSE 'U' END AS rule_verdict",
+        "FROM retained_steps",
+        f"WHERE suite = {_sql_quote(task['suite'])} AND task_id = {_sql_quote(task['task_id'])}",
+        "GROUP BY episode_id;",
     ]
     if rule.geometry_mode == "segment":
         lines.append("-- The initial sample is a point. Other segments are linear interpolations.")
@@ -240,80 +192,55 @@ def run_query(conn, rule: Stage1Query | dict) -> dict:
     available = {signal for signal, present in fetch("SELECT signal, available FROM dataset_capabilities") if present}
     required = rule.required_signals()
     missing = sorted(set(required) - available)
-    # 当前版本只实现几何及运动学的自动判定。未来新增通道，亦需先有对应的物理判定器。
     no_evaluator = sorted(rule.physical_signals() & available)
-    unknown = bool(missing or no_evaluator)
-    reasons = [f"missing_signal: {signal}" for signal in missing]
-    reasons += [f"evaluator_unavailable: {signal}" for signal in no_evaluator]
-
     rules, names = _rules(rule)
-    candidates, result_rows = set(), []
-    diagnostic_ms = 0.0
-    if not unknown and rules:
-        if rule.strategy == "full_scan":
-            before_summary = sql_time
-            params = [value for row in rules for value in row] + [task["suite"], task["task_id"]]
-            candidates.update(row[0] for row in fetch(f"WITH {_rules_cte(rules)} {_summary_select()}", params))
-            diagnostic_ms = sql_time - before_summary
-        result_rows = _exact_runs(fetch, rule, task, rules)
-    by_episode = {}
-    limits = {row[0]: row[-2:] for row in rules}
-    for eid, zid, kind, match, first, last, peak_disp, peak_jerk in result_rows:
-        if rule.strategy == "summary_pruned":
-            candidates.add(eid)
-            if zid is None:
-                continue
-        segment = match in ("segment_endpoint", "segment_crossing")
-        dlim, jlim = limits[zid]
-        exceeded = []
-        if kind != "keep_out":
-            if dlim is not None and peak_disp is not None and peak_disp > dlim:
-                exceeded.append("step_disp")
-            if jlim is not None and peak_jerk is not None and peak_jerk > jlim:
-                exceeded.append("jerk_step")
-        peak_metric = "jerk_step" if exceeded == ["jerk_step"] else "step_disp"
-        interval = {
-            "zone_id": zid, "zone_name": names[zid], "rule_type": kind,
-            "start_step": first, "end_step": last, "match_kind": match,
-            "peak_step_disp": peak_disp, "peak_jerk_step": peak_jerk,
-            "exceeded_metrics": exceeded, "peak_metric": peak_metric,
-            "peak_value": peak_jerk if peak_metric == "jerk_step" else peak_disp,
-            "is_interpolated": segment, "requires_interpolation": match == "segment_crossing",
-            "endpoint_steps": [first - 1, last] if segment else None,
-        }
-        if segment:
-            # 对区间中的任一步 s，二端点精确为 [s-1,s]。避免在清单中逐帧重复整数对。
-            interval["endpoint_mapping"] = {"end_steps": [first, last], "offsets": [-1, 0],
-                                            "first_pair": [first - 1, first], "last_pair": [last - 1, last]}
-        by_episode.setdefault(eid, []).append(interval)
+    clauses = declarations(rule, rules, names, available)
+    evaluable = {c.key for c in clauses if not c.absent and not c.unavailable}
+    parameters = [row for row in rules if row[0] in evaluable]
+    observations, candidates = sparse_truth(
+        fetch, rule, task, parameters, _rules_cte, _point, _segment, _box_overlap,
+    )
 
     compliant, violating, undecidable, false_positives = [], [], [], []
-    hit_frames, video_hits = 0, 0
+    partitions = {"H": violating, "S": compliant, "U": undecidable}
+    naive = {"H": 0, "U": 0, "S": 0}
+    full_obs = hit_frames = video_hits = unknown_frames = unknown_video_frames = 0
+    fast_passes = 0
     for eid, nsteps, video in episodes:
-        intervals = by_episode.get(eid, [])
+        verdict, clause_results, intervals = evaluate_episode(
+            eid, nsteps, clauses, observations, rule.combinator,
+        )
+        fully_observed = all(c["is_observable"] for c in clause_results)
+        full_obs += int(fully_observed)
+        naive[verdict if fully_observed else "U"] += 1
+        local_missing = sorted({s for c in clause_results for s in c["missing_signals"]})
+        reasons = [c["reason"] for c in clause_results if not c["is_observable"]]
         item = {
             "episode_id": eid, "source_key": eid, "suite": task["suite"], "task_id": task["task_id"],
             "task_prompt": task["task_prompt"], "num_frames": nsteps, "has_video": video,
-            "intervals": intervals, "missing_signals": missing,
+            "intervals": intervals, "missing_signals": local_missing, "rule_verdict": verdict,
+            "clause_results": clause_results,
         }
-        if unknown:
-            item.update(rule_verdict="U", reasons=reasons)
-            undecidable.append(item)
-        elif intervals:
+        partitions[verdict].append(item)
+        if verdict == "U":
+            item["reasons"] = reasons
+            unknown_frames += nsteps
+            if video:
+                unknown_video_frames += nsteps
+        elif verdict == "H":
             merged = _union_steps(intervals)
             n = sum(last - first + 1 for first, last in merged)
-            item.update(rule_verdict="H", hit_intervals=merged, hit_frames=n,
-                        zone_ids=sorted({r["zone_id"] for r in intervals}))
-            violating.append(item)
+            item.update(hit_intervals=merged, hit_frames=n, zone_ids=sorted({r["zone_id"] for r in intervals}))
             hit_frames += n
             if video:
                 video_hits += n
         else:
-            possible = eid in candidates
-            item.update(rule_verdict="S", via_fast_path=not possible, was_false_positive=possible)
-            if possible:
+            candidate = eid in candidates
+            item.update(via_fast_path=not candidate, was_false_positive=candidate)
+            if candidate:
                 false_positives.append(eid)
-            compliant.append(item)
+            else:
+                fast_passes += 1
 
     l2_candidates, l2_missing = [], []
     before_l2 = sql_time
@@ -325,35 +252,42 @@ def run_query(conn, rule: Stage1Query | dict) -> dict:
             l2_candidates = _release_candidates(fetch, task, rule.l2_high_release.min_height)
     l2_ms = sql_time - before_l2
 
-    eligible = len(episodes) - len(undecidable)
+    classified = len(compliant) + len(violating)
     total_frames = sum(row[1] for row in episodes)
     video_frames = sum(row[1] for row in episodes if row[2])
-    eligible_frames = 0 if unknown else total_frames
-    reduction = 1 - hit_frames / eligible_frames if eligible_frames else None
-    exact_count = 0
-    if rules and not unknown:
-        exact_count = len(candidates) if rule.strategy == "summary_pruned" else eligible
+    eligible_frames = total_frames - unknown_frames
+    # Unknown episodes have no certified frame reduction and retain their whole review budget.
+    reduction = 1 - (hit_frames + unknown_frames) / total_frames if total_frames else None
+    video_reduction = 1 - (video_hits + unknown_video_frames) / video_frames if video_frames else None
+    exact_count = (len(candidates) if rule.strategy == "summary_pruned" else len(episodes)) if parameters else 0
+    recovery = {
+        "recovered_hits": max(0, len(violating) - naive["H"]),
+        "recovered_passes": max(0, len(compliant) - naive["S"]),
+        "recovered_total": classified - (naive["H"] + naive["S"]),
+    }
     snapshot = rule.snapshot(task["task_id"])
     fingerprint = snapshot_hash(snapshot)
     safety_sql = _safety_sql(rule, task, rules)
     return {
         "scope": {**task, "language_instruction": task["task_prompt"], "total_episodes": len(episodes)},
+        "combinator": rule.combinator, "classified_count": classified, "full_obs_episodes": full_obs,
+        "naive_baseline_summary": naive, "p2_recovery": recovery, "safety_sql_text": safety_sql,
         "rule_snapshot": snapshot, "rule_version_hash": fingerprint, "safety_sql": safety_sql, "sql_ms": sql_time,
         "query_meta": {"rule_version_hash": fingerprint, "strategy": rule.strategy, "geometry_mode": rule.geometry_mode,
-                       "strategy_sql_ms": max(0.0, sql_time - diagnostic_ms - l2_ms),
-                       "funnel_diagnostic_sql_ms": diagnostic_ms, "l2_sql_ms": l2_ms,
+                       "strategy_sql_ms": max(0.0, sql_time - l2_ms), "combinator": rule.combinator,
+                       "funnel_diagnostic_sql_ms": 0.0, "l2_sql_ms": l2_ms,
                        "sql_ms": sql_time, "safety_sql_text": safety_sql, "required_signals": required,
                        "missing_signals": missing, "unavailable_evaluators": no_evaluator,
                        "funnel_semantics": "S_fast and C describe the same summary test in both strategies. "
-                                           "logical_exact_episodes counts the episodes sent to exact evaluation."},
-        "funnel": {"E": len(episodes), "E_elig": eligible, "S": len(compliant), "H": len(violating), "U": len(undecidable),
-                   "S_fast": eligible - len(candidates), "C": len(candidates), "fp_eliminated_count": len(false_positives),
+                                           "C counts episodes with a candidate numeric clause. E_elig aliases classified_count. Unknown episodes retain their full review-frame budget."},
+        "funnel": {"E": len(episodes), "E_elig": classified, "classified_count": classified, "full_obs_episodes": full_obs, "S": len(compliant), "H": len(violating), "U": len(undecidable),
+                   "S_fast": fast_passes, "C": len(candidates), "fp_eliminated_count": len(false_positives),
                    "false_positives": false_positives,
                    "logical_exact_episodes": exact_count, "hit_frames": hit_frames, "total_frames": total_frames,
                    "eligible_frames": eligible_frames, "unknown_frames": total_frames - eligible_frames,
                    "review_frame_reduction_ratio": reduction, "video_frame_pruning_ratio": reduction,
                    "exported_video_frames": video_frames, "exported_video_hit_frames": video_hits,
-                   "exported_video_review_reduction_ratio": 1 - video_hits / video_frames if video_frames and not unknown else None},
+                   "exported_video_review_reduction_ratio": video_reduction},
         "partitions": {"compliant": compliant, "violating": violating, "unknown": undecidable},
         "false_positives": false_positives, "l2_candidates": l2_candidates,
         "l2_review": {"enabled": rule.l2_high_release.enabled, "min_height": rule.l2_high_release.min_height,

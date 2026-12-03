@@ -77,6 +77,7 @@ class HighRelease(QueryInput):
 class Stage1Query(QueryInput):
     suite: str = Field(min_length=1, max_length=64)
     task_id: str = Field(pattern=r"^(?:[a-f0-9]{8}|[a-f0-9]{20})$")
+    combinator: Literal["OR", "AND"] = "OR"
     zones: list[Zone] = Field(default_factory=list, max_length=5)
     global_constraints: GlobalConstraints = Field(default_factory=GlobalConstraints)
     geometry_mode: Literal["point", "segment"] = "point"
@@ -127,7 +128,7 @@ class Stage1Query(QueryInput):
         data["task_id"] = canonical_task_id
         data["zones"].sort(key=lambda z: z["zone_id"])
         data["required_signals"] = self.required_signals()
-        data["rule_schema_version"] = 1
+        data["rule_schema_version"] = 2
         return data
 
 

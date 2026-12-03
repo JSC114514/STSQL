@@ -21,7 +21,7 @@ function disposeModel(root) {
   root.removeFromParent();
 }
 
-export function createModelLayer(renderer, camera, invalidate, onStatus) {
+export function createModelLayer(renderer, camera, invalidate, onStatus, preloadGoldens = false) {
   const canvas=renderer.domElement;
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const scene=new THREE.Scene();
@@ -39,7 +39,13 @@ export function createModelLayer(renderer, camera, invalidate, onStatus) {
   target.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
   target.texture.colorSpace=THREE.SRGBColorSpace;
   target.texture.generateMipmaps=false;
-  let model=null, url=null, id=null, controller=null, enabled=true;
+  // This viewport owns each parsed scene until it closes. Detaching its root preserves buffers and textures.
+  const cache=new Map();
+  const goldenTasks=['spatial/8959d2a3','object/2d112bee','10/9f1272e8'];
+  const preloadAbort=new AbortController();
+  let model=null, url=null, id=null, key=null, enabled=true, generation=0;
+  let preloadScheduled=false, preloadTimer=0, idleTicket=null, startedAt=0;
+  let cacheSource=null;
   let dirty=true, disposed=false, failed=false, announce=false;
 
   function status() {
@@ -51,39 +57,108 @@ export function createModelLayer(renderer, camera, invalidate, onStatus) {
     }
     invalidate();
   }
-  async function load() {
-    if (!url || !enabled || model || controller || failed) return;
-    const request=new AbortController();
-    controller=request;
-    status();
-    try {
-      const response=await fetch(url,{signal:request.signal});
-      if (!response.ok) throw new Error('Model HTTP '+response.status);
-      const gltf=await loader.parseAsync(await response.arrayBuffer(),'');
-      // 切任务或收起视口时，已在解码的旧资产也要回收。
-      if (disposed || controller!==request) {disposeModel(gltf.scene);return;}
-      model=gltf.scene;
-      frame.add(model);
-      dirty=true;
-      announce=true;
-    } catch (error) {
-      if (controller===request && !request.signal.aborted) failed=true;
-    } finally {
-      if (!disposed && controller===request) {controller=null;status();}
+  function sceneEntry(assetKey, assetUrl) {
+    let entry=cache.get(assetKey);
+    if (entry?.url===assetUrl) return entry;
+    if (entry) {
+      entry.controller.abort();
+      if (entry.root) disposeModel(entry.root);
     }
+    entry={url:assetUrl,root:null,controller:new AbortController()};
+    cache.set(assetKey,entry);
+    entry.promise=(async()=>{
+      const response=await fetch(assetUrl,{signal:entry.controller.signal});
+      if (!response.ok) throw new Error('Model HTTP '+response.status);
+      const {scene:root}=await loader.parseAsync(await response.arrayBuffer(),'');
+      if (disposed || cache.get(assetKey)!==entry) {
+        disposeModel(root);
+        throw new Error('Tabletop was released');
+      }
+      entry.root=root;
+      return root;
+    })().catch(error=>{
+      if (cache.get(assetKey)===entry) cache.delete(assetKey);
+      throw error;
+    });
+    return entry;
+  }
+
+  // The versioned GLB URL contains the canonical suite and full task ID even for eight-character aliases.
+  function layoutKey(layout) {
+    const parts=new URL(layout.glb_url,location.href).pathname.split('/');
+    return parts.slice(-3,-1).join('/');
+  }
+
+  function schedulePreload() {
+    if (!preloadGoldens || preloadScheduled) return;
+    preloadScheduled=true;
+    const tasks=[...goldenTasks];
+    function next() {
+      if (disposed || !tasks.length) return;
+      const work=async()=>{
+        idleTicket=null;
+        const task=tasks.shift();
+        try {
+          if (![...cache.keys()].some(k=>k.startsWith(task))) {
+            const response=await fetch('/api/scene/'+task,{signal:preloadAbort.signal});
+            if (response.ok) {
+              const layout=await response.json();
+              if (!disposed && layout.glb_url) await sceneEntry(layoutKey(layout),layout.glb_url).promise;
+            }
+          }
+        } catch {
+          // A speculative miss is retried normally when the task is selected.
+        }
+        next();
+      };
+      if ('requestIdleCallback' in window) idleTicket=window.requestIdleCallback(work,{timeout:2000});
+      else preloadTimer=window.setTimeout(work,50);
+    }
+    preloadTimer=window.setTimeout(next,1500);
+  }
+
+  function attach(root, ticket) {
+    if (disposed || ticket!==generation || !enabled) return;
+    model=root;
+    frame.add(root);
+    canvas.dataset.modelUuid=root.uuid;
+    canvas.dataset.modelCache=cacheSource;
+    canvas.dataset.modelAttachMs=String(performance.now()-startedAt);
+    dirty=true;
+    announce=true;
+    status();
+  }
+
+  function load() {
+    if (!url || !enabled || model || failed) return;
+    const ticket=++generation;
+    startedAt=performance.now();
+    const previous=cache.get(key);
+    const entry=sceneEntry(key,url);
+    cacheSource=entry.root ? 'memory' : previous===entry ? 'inflight' : 'cold';
+    if (entry.root) { attach(entry.root,ticket); return; }
+    status();
+    entry.promise.then(root=>attach(root,ticket),()=>{
+      if (!disposed && ticket===generation) {failed=true;status();}
+    });
   }
   function setModel(layout) {
     const nextUrl=layout?.glb_url || null, nextId=layout?.task_id || null;
     if (url===nextUrl && id===nextId) return;
-    controller?.abort();controller=null;
-    if (model) disposeModel(model);
-    model=null;failed=false;announce=false;dirty=true;url=nextUrl;id=nextId;
-    status();load();
+    generation++;
+    model?.removeFromParent();
+    delete canvas.dataset.modelUuid;
+    delete canvas.dataset.modelPaintMs;
+    delete canvas.dataset.modelCache;
+    model=null; failed=false; announce=false; dirty=true; url=nextUrl; id=nextId;
+    key=nextUrl ? layoutKey(layout) : null;
+    if (nextUrl && enabled) load();
+    else status();
   }
   function setEnabled(value) {
     if (enabled===value && !(value && failed)) return;
+    generation++;
     enabled=value;
-    if (!value && controller) {controller.abort();controller=null;}
     if (value) {failed=false;load();}
     status();
   }
@@ -99,6 +174,8 @@ export function createModelLayer(renderer, camera, invalidate, onStatus) {
       dirty=false;
       if (announce) {
         announce=false;
+        canvas.dataset.modelPaintMs=String(performance.now()-startedAt);
+        schedulePreload();
         canvas.dispatchEvent(new CustomEvent('safetraj:modelready',{
           bubbles:true,detail:{taskId:id,root:frame,url}
         }));
@@ -108,8 +185,15 @@ export function createModelLayer(renderer, camera, invalidate, onStatus) {
   }
   return {setModel,setEnabled,background,depthTexture:target.depthTexture,cameraChanged:()=>{dirty=true;},
     dispose() {
-      disposed=true;controller?.abort();controller=null;
-      if (model) disposeModel(model);
+      disposed=true; generation++;
+      preloadAbort.abort();
+      clearTimeout(preloadTimer);
+      if (idleTicket!==null) window.cancelIdleCallback(idleTicket);
+      for (const entry of cache.values()) {
+        entry.controller.abort();
+        if (entry.root) disposeModel(entry.root);
+      }
+      cache.clear();
       model=null;target.dispose();scene.clear();
     }};
 }

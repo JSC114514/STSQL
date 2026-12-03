@@ -6,7 +6,6 @@ import {fetchData,postOptions} from '../api';
 
 export function Inspector({kind,onClose,rule,result,capabilities,children,preview}) {
   const t=useText();
-  const lang=useLanguage();
   const [compare,setCompare]=useState(null);
   const [running,setRunning]=useState(false);
   const [error,setError]=useState('');
@@ -36,19 +35,22 @@ export function Inspector({kind,onClose,rule,result,capabilities,children,previe
     finally{if(request.current===ac && !ac.signal.aborted)setRunning(false);}
   }
   const f=result?.funnel;
-  return <aside className={'inspector inspector-'+kind} aria-label={kind==='sql'?t('SQL 透视'):t('2D 俯视')}
-    data-testid={kind+'-drawer'}><div className="overlay-title"><h2><Icon name={kind==='sql'?'code':'grid'}/>{kind==='sql'?t('SQL 透视'):t('2D 俯视')}</h2>
+  return <aside className={'inspector inspector-'+kind} aria-label={kind==='sql'?t('SQL 透视'):t('高级设置')}
+    data-testid={kind+'-drawer'}><div className="overlay-title"><h2><Icon name={kind==='sql'?'code':'grid'}/>{kind==='sql'?t('SQL 透视'):t('高级设置')}</h2>
     <button type="button" className="icon-btn" aria-label={t('关闭抽屉')} data-testid="drawer-close" onClick={onClose}><Icon name="x"/></button></div>
-    <div className="inspector-scroll">{kind==='xy'?children:<>
+    <div className="inspector-scroll">{kind==='advanced'?children:<>
       <div className="inspect-caption"><h3>Safety-SQL</h3><span>{preview?t('坐标预览中'):t('已执行规则')}</span></div>
-      <pre data-testid="sql-code" className="sql-code">{result?.safety_sql||t('查询中…')}</pre>
+      <pre data-testid="sql-code" className="sql-code">{result?.query_meta?.safety_sql_text||result?.safety_sql||t('查询中…')}</pre>
       <div className="inspect-caption"><h3>{t('执行路径')}</h3><button type="button" onClick={measure} disabled={!result || running || preview}
         data-testid="compare-strategy"><Icon name="compare" size={13}/>{running?t('对照中…'):t('实测两条路径')}</button></div>
       {compare && <div className="comparison" data-testid="strategy-comparison">{[['full_scan',t('全表扫描')],['summary_pruned',t('摘要剪枝')]].map(([k,title])=>
         <div key={k}><span>{title}</span><b className="mono">{compare[k].toFixed(2)} ms</b></div>)}</div>}
       <p className="inspect-note">{compare?t('同一规则各运行一次，数值为策略 SQL 时间。'):t('两条路径使用相同的规则和任务范围。')}</p>
       {error&&<p role="alert">{error}</p>}
-      {f && <><h3>{t('候选如何回到合规集')}</h3><p className="inspect-note">{lang==='en' ? `Of ${f.E_elig} eligible episodes, ${f.C} passed the summary filter. Exact evaluation cleared ${f.fp_eliminated_count} candidates.` : `有资格 ${f.E_elig} 条，摘要筛出 ${f.C} 条候选。逐步精算后 ${f.fp_eliminated_count} 条符合规则，归还合规集。`}</p></>}
+      {f && <><h3>{t('查询漏斗')}</h3><dl className="inspector-funnel">{[
+        ['总轨',f.E],['快车道',f.S_fast],['精算候选',f.C],['绕行排雷',f.fp_eliminated_count],['确定结论',f.classified_count],['全条款完整观测',f.full_obs_episodes],
+        ['命中步',f.hit_frames],['当前 SQL 耗时',result.query_meta.sql_ms.toFixed(2)+' ms'],
+      ].map(([label,value])=><React.Fragment key={label}><dt>{t(label)}</dt><dd>{value??'—'}</dd></React.Fragment>)}</dl></>}
       <h3>{t('观测通道')}</h3><div className="capabilities">{[true,false].map(available=><section key={String(available)}>
         <h4><i className={available?'ok':'unknown'}/>{available?t('已采集'):t('缺失')}</h4>{capabilities.filter(c=>c.available===available).map(c=>
         <code key={c.signal}>{c.signal}</code>)}</section>)}</div>
@@ -70,8 +72,28 @@ function Dialog({title,testid,onClose,children,icon}) {
     <div className="overlay-title"><h2><Icon name={icon}/>{title}</h2><button type="button" data-testid="modal-close" className="icon-btn" onClick={onClose} aria-label={t('关闭')}><Icon name="x"/></button></div>{children}</dialog>;
 }
 
-export function ExportDialog({body,onClose}) {
+function manifestPreview(data,id,lang){
+  const row=data.decisions.find(d=>d.episode_id===id) || data.decisions.find(d=>d.is_override) || data.decisions[0];
+  const sample={
+    schema_version:data.schema_version,combinator:data.combinator,
+    ...(row?{episode_id:row.episode_id,rule_verdict:row.rule_verdict,human_decision:row.human_decision,
+      is_override:row.is_override,rule_version_hash:row.rule_version_hash,
+      clause_results:(row.clause_results||[]).map(c=>({clause_id:c.clause_id,status:c.status,missing_signals:c.missing_signals,
+        hit_intervals:(c.hit_intervals||[]).map(({start_step,end_step})=>({start_step,end_step}))}))}:{}),
+    naive_baseline_summary:data.naive_baseline_summary,p2_recovery:data.p2_recovery,
+  };
+  const lines=Object.entries(sample).map(([key,value])=>{
+    const encoded=key==='clause_results'
+      ? '[\n'+value.map(clause=>'    '+JSON.stringify(clause)).join(',\n')+'\n  ]'
+      : JSON.stringify(value);
+    return '  '+JSON.stringify(key)+': '+encoded;
+  });
+  const raw='{\n'+lines.join(',\n')+'\n}';
+  return lang==='en'?raw.replace(/[\u3400-\u9fff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')):raw;
+}
+export function ExportDialog({body,selectedId,onClose}) {
   const t=useText();
+  const lang=useLanguage();
   const [payload,setPayload]=useState(null),[error,setError]=useState(''),[down,setDown]=useState(false);
   const key=JSON.stringify(body);
   useEffect(()=>{
@@ -93,7 +115,7 @@ export function ExportDialog({body,onClose}) {
         <div key={k}><span>{label}</span><b>{summary[k]}</b></div>)}</div>
       <p className="manifest-retention">{t('最终保留率')} <b className="mono">{(100*(summary.final_retention_rate||0)).toFixed(1)}%</b></p>
       <p className="inspect-note">{t('清单保留来源键、规则版本、命中步区间与人工裁定。媒体仍由原始数据集或生产发布保存，下载文件仅引用这些证据。')}</p>
-      <details open><summary>{t('JSON 预览')}</summary><pre data-testid="manifest-preview">{JSON.stringify(payload.data,null,2)}</pre></details></>:<p role="status">{error||t('正在生成清单…')}</p>}</div>
+      <details open><summary>{t('所选轨迹 · 清单摘录')}</summary><pre data-testid="manifest-preview">{manifestPreview(payload.data,selectedId,lang)}</pre></details></>:<p role="status">{error||t('正在生成清单…')}</p>}</div>
     <footer><span className="muted" role="status">{down?t('已下载'):payload?(new Blob([payload.raw]).size/1000).toFixed(1)+' kB':''}</span>
       <button className="primary" data-testid="manifest-download" disabled={!payload} onClick={download}><Icon name="download"/>{t('下载 JSON')}</button></footer>
   </Dialog>;

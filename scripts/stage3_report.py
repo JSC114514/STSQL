@@ -88,7 +88,7 @@ def render(out, destination=None):
         origin=d["baseline"]; guard=d["production_check"]["after"]
         lines.extend(["","## 本轮复现与冻结资产","",
             f"仅重测受影响的查询与图 1。严格度扫描、真实清洗统计、系统保真度和图 2 沿用作业 {origin['job']} 的证据。全部 {guard['files']} 个生产文件在本轮查询前后通过清单校验，共 {guard['bytes']:,} B。文件清单 SHA-256 为 `{guard['file_ledger_sha256']}`。",
-            "", "单独复现修正后的计时可在 CPU 分配中运行 `.venv/bin/python scripts/run_stage3_benchmarks.py --baseline-dir benchmarks/baselines/stage3-167839 --db-dir benchmarks/dbs --out benchmarks/replay`。新旧服务对照代码、冻结工作负载和前一批实际计时保存在该 baseline 目录。"])
+            "", "单独复现修正后的计时可在 CPU 分配中运行 `.venv/bin/python scripts/run_stage3_benchmarks.py --baseline-dir benchmarks/baselines/stage3 --db-dir benchmarks/dbs --out benchmarks/replay`。新旧服务对照代码、冻结工作负载和前一批实际计时保存在该 baseline 目录。"])
     destination=destination or ROOT/"docs/04_stage3_benchmarks.md"
     destination.write_text("\n".join(lines)+"\n", encoding="utf-8")
 

@@ -1,7 +1,16 @@
 """Portable release inventory and file validation. Uses only Python's standard library."""
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def project_path(variable, default):
+    """Expand a configured path relative to the checkout, independent of the caller's cwd."""
+    return PROJECT_ROOT / Path(os.environ.get(variable, default)).expanduser()
 
 
 def read_json(path):

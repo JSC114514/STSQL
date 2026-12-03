@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from .release_io import current_root, read_json, sha256_file
+from .release_io import current_root, project_path, read_json, sha256_file
 from . import curation
 from .engine import (
     Rule, export_manifest, golden_presets, metadata, query, reference_paths,
@@ -23,17 +23,17 @@ from .scenes import layout_path, load_layout, task_id as scene_id
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = Path(os.environ.get("SAFETRAJ_DATA_DIR", ROOT / "data"))
-CATALOG_ENTRY = Path(os.environ.get("SAFETRAJ_DB", current_root(DATA_DIR) / "safetraj.duckdb")).absolute()
+DATA_DIR = project_path("SAFETRAJ_DATA_DIR", "data")
+CATALOG_ENTRY = project_path("SAFETRAJ_DB", current_root(DATA_DIR) / "safetraj.duckdb")
 # 一次服务进程固定一个已发布版本，换版后旧请求继续使用同版数据库及媒体。
 DB_PATH = CATALOG_ENTRY.resolve()
 _release_scenes = DB_PATH.parent / "scenes"
-SCENE_DIR = Path(os.environ.get("SAFETRAJ_SCENES_DIR",
-                                _release_scenes if _release_scenes.is_dir() else CATALOG_ENTRY.parent / "scenes")).resolve()
+SCENE_DIR = project_path("SAFETRAJ_SCENES_DIR",
+                                _release_scenes if _release_scenes.is_dir() else CATALOG_ENTRY.parent / "scenes").resolve()
 _release_media = DB_PATH.parent / "media"
-MEDIA_DIR = Path(os.environ.get("SAFETRAJ_MEDIA_DIR",
-                                _release_media if _release_media.is_dir() else DB_PATH.parent / "videos")).resolve()
-LEDGER_PATH = Path(os.environ.get("SAFETRAJ_CURATION_DB", ROOT / "var/curation.sqlite3")).resolve()
+MEDIA_DIR = project_path("SAFETRAJ_MEDIA_DIR",
+                                _release_media if _release_media.is_dir() else DB_PATH.parent / "videos").resolve()
+LEDGER_PATH = project_path("SAFETRAJ_CURATION_DB", ROOT / "var/curation.sqlite3").resolve()
 
 
 @asynccontextmanager
@@ -64,7 +64,7 @@ async def lifespan(application):
         conn.close()
 
 
-app = FastAPI(title="SafeTraj-SQL", lifespan=lifespan)
+app = FastAPI(title="SafeTraj-SQL", description="Policy-Defined Compliance for archived robot demonstrations.", lifespan=lifespan)
 app.mount("/media", StaticFiles(directory=MEDIA_DIR, check_dir=False), name="media")
 
 
@@ -248,6 +248,7 @@ def legacy_response(conn, rule):
 
 @app.post("/api/query")
 def post_query(rule: Stage1Query | Rule, request: Request, conn=Depends(database)):
+    """Return clause evidence and the Review H, Unknown U and Pass S queues for the selected policy."""
     if isinstance(rule, Stage1Query):
         if not request.app.state.stage1:
             raise HTTPException(409, "Build a Stage 1 production dataset to query by task ID.")
@@ -379,7 +380,7 @@ def export(payload: ReviewRequest | ExportRequest, request: Request, conn=Depend
     return download(_checked(export_manifest, conn, payload.rule, payload.keep, payload.exclude))
 
 
-dist = Path(os.environ.get("SAFETRAJ_FRONTEND_DIST", ROOT / "frontend/dist")).resolve()
+dist = project_path("SAFETRAJ_FRONTEND_DIST", ROOT / "frontend/dist").resolve()
 if dist.is_dir():
     # 最后挂载根路径，确保 API 和媒体路由优先匹配。
     app.mount("/", StaticFiles(directory=dist, html=True), name="workbench")

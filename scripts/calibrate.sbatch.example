@@ -9,6 +9,7 @@
 # 从仓库根目录提交；Slurm 在脚本运行前打开输出文件，须先创建 logs/。
 # 通过 sbatch 的命令行选项指定本站的 CPU 分区、账号或 QOS。
 set -euo pipefail
+export SAFETRAJ_RUN_ID="$SLURM_JOB_ID" SAFETRAJ_TMPDIR="${SLURM_TMPDIR:-/tmp}"
 cd "${SLURM_SUBMIT_DIR:?Submit from the repository root}"
 : "${SAFETRAJ_RLDS_DIR:?Set SAFETRAJ_RLDS_DIR to the parent of the four LIBERO suites}"
 source scripts/runtime.sh
