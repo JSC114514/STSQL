@@ -271,6 +271,7 @@ export function createWorkbench(host, callbacks, {workstation = false} = {}) {
     if (layout?.robot?.base_origin) {
       const origin=V(...layout.robot.base_origin);
       fitted.expandByPoint(origin);fitted.expandByPoint(origin.clone().add(V(0,0,.40)));
+      if(layout.robot.metric_fingers===false)fitted.expandByPoint(origin.clone().add(V(0,0,.55)));
     }
     for (const f of frames) {
       if ([f.ee_x,f.ee_y,f.ee_z].every(Number.isFinite)) fitted.expandByPoint(V(f.ee_x,f.ee_y,f.ee_z));

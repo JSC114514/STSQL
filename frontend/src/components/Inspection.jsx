@@ -129,7 +129,7 @@ export function HistoryDialog({scope,id,collection,onClose}) {
     const params=new URLSearchParams({...scope,episode_id:id,collection});
     fetchData('/api/curation/history?'+params,{signal:ac.signal}).then(r=>r.json()).then(r=>{if(!ac.signal.aborted)setHistory(r);})
       .catch(e=>{if(!ac.signal.aborted)setError(e.message);});return ()=>ac.abort();
-  },[scope.suite,scope.task_id,id,collection]);
+  },[scope.dataset_id,scope.suite,scope.task_id,id,collection]);
   return <Dialog title={t('历史裁定')} icon="history" testid="history-modal" onClose={onClose}><div className="dialog-content">
     <p className="manifest-scope">{t('轨迹')} <b className="mono">{shortEpisode(id)}</b></p>
     {history?history.decisions.length?<ol className="history-list">{[...history.decisions].reverse().map(r=><li key={r.revision}>

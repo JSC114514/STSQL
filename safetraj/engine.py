@@ -9,13 +9,13 @@ from .rule_engine import golden_presets, reference_paths, resolve_task, run_quer
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, model_validator
 
-CLASSIC_ID = "spatial/1.0.0/train/libero_spatial-train.tfrecord-00000-of-00016/0"
-CLASSIC_BOX = (-0.25, 0.05, -0.15, 0.15, 0.85, 1.10)
+from .catalog import dataset
 RULE_VERSION = "point-in-box-and-step-displacement/v1"
 
 
 class Rule(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    dataset_id: str | None = None
     suite: str = Field(min_length=1, max_length=100)
     task_prompt: str | None = Field(default=None, max_length=2000)
     # 世界坐标顺序为 x下界、x上界、y下界、y上界、z下界、z上界，边界点计入。
@@ -46,8 +46,9 @@ def sql_text(rule):
 
 def query(conn, rule):
     # conn 是当前请求的数据库游标，rule 同时指定任务范围、空间框及单步位移阈值。
-    scope_filter = "suite = ?"
-    params = [rule.suite]
+    ds = dataset(conn, rule.dataset_id)
+    scope_filter = ds.predicate() + " AND suite = ?"
+    params = ds.args + [rule.suite]
     if rule.task_prompt is not None:
         scope_filter += " AND task_prompt = ?"
         params.append(rule.task_prompt)
@@ -61,16 +62,16 @@ def query(conn, rule):
     if rule.use_pruning:
         # 粗筛保留包围盒相交且最大位移超阈值的轨迹，再检查两条件是否在同一步成立。
         candidates = "candidates"
-        candidate_cte = """, candidates AS MATERIALIZED (
+        candidate_cte = f""", candidates AS MATERIALIZED (
             SELECT s.episode_id FROM scoped s
             JOIN traj_index t USING (episode_id)
-            WHERE t.max_x >= ? AND t.min_x <= ?
+            WHERE {ds.predicate("t.")} AND t.max_x >= ? AND t.min_x <= ?
               AND t.max_y >= ? AND t.min_y <= ?
               AND t.max_z >= ? AND t.min_z <= ?
               AND t.max_step_disp > ?
         )"""
-        params.extend([*rule.zone, rule.min_step_disp])
-    params.extend([*rule.zone, rule.min_step_disp])
+        params.extend([*ds.args,*rule.zone, rule.min_step_disp])
+    params.extend([*ds.args,*rule.zone, rule.min_step_disp])
 
     # 相邻命中步的「步号 − 行号」相同，按此分组可得到包含两端的连续区间。
     sql = f"""
@@ -79,7 +80,7 @@ def query(conn, rule):
             SELECT f.episode_id, f.step,
                    f.step - row_number() OVER (PARTITION BY f.episode_id ORDER BY f.step) AS run_id
             FROM frames f JOIN {candidates} c USING (episode_id)
-            WHERE f.ee_x BETWEEN ? AND ? AND f.ee_y BETWEEN ? AND ?
+            WHERE {ds.predicate("f.")} AND f.ee_x BETWEEN ? AND ? AND f.ee_y BETWEEN ? AND ?
               AND f.ee_z BETWEEN ? AND ? AND f.step_disp > ?
         ), runs AS (
             SELECT episode_id, min(step) AS lo, max(step) AS hi, count(*) AS n
@@ -113,20 +114,25 @@ def query(conn, rule):
                 query_ms=elapsed, hits=hits)
 
 
-def metadata(conn):
-    rows = conn.execute("""
+def metadata(conn, dataset_id=None):
+    ds = dataset(conn,dataset_id)
+    group = "suite,task_prompt,task_id" if ds.modern else "suite,task_prompt"
+    task = ",task_id" if ds.modern else ""
+    rows = conn.execute(f"""
         SELECT suite, task_prompt, min(min_x), max(max_x), min(min_y), max(max_y),
-               min(min_z), max(max_z), max(max_step_disp), count(*)
-        FROM traj_index GROUP BY suite, task_prompt ORDER BY suite, task_prompt
-    """).fetchall()
-    # 按套件和任务汇总坐标域，供前端在切换场景时重设坐标轴。
-    scenes = [dict(suite=r[0], task_prompt=r[1], bounds=list(r[2:8]),
-                   max_step_disp=r[8], num_episodes=r[9]) for r in rows]
-    preset_row = conn.execute("SELECT suite, task_prompt FROM episodes WHERE episode_id = ?", [CLASSIC_ID]).fetchone()
+               min(min_z), max(max_z), max(max_step_disp), count(*) {task}
+        FROM traj_index WHERE {ds.predicate()} GROUP BY {group} ORDER BY {group}""",ds.args).fetchall()
+    scenes = [dict(suite=r[0], task_prompt=r[1], bounds=list(r[2:8]), max_step_disp=r[8],num_episodes=r[9],
+                   dataset_id=ds.id,**({"task_id":r[10]} if ds.modern else {})) for r in rows]
+    preset_row = None
+    calibration = ds.record.get("calibration_preset")
+    if calibration:
+        preset_row = conn.execute(f"SELECT suite,task_prompt FROM episodes WHERE {ds.predicate()} AND episode_id=?",
+                                  ds.args+[calibration["episode_id"]]).fetchone()
     preset = None
     if preset_row:
-        preset = dict(episode_id=CLASSIC_ID, rule=Rule(suite=preset_row[0], task_prompt=preset_row[1],
-                      zone=CLASSIC_BOX, min_step_disp=0.010).model_dump(mode="json"))
+        preset = dict(episode_id=calibration["episode_id"], rule=Rule(suite=preset_row[0], task_prompt=preset_row[1],
+                      zone=calibration["bounds"], min_step_disp=calibration["min_step_disp"]).model_dump(mode="json"))
     return dict(total_episodes=sum(r[9] for r in rows), suites=sorted({r[0] for r in rows}),
                 tasks=sorted({r[1] for r in rows}), scenes=scenes, preset=preset, rule_version=RULE_VERSION)
 
@@ -136,7 +142,9 @@ def export_manifest(conn, rule, keep, exclude):
     keep_set, exclude_set = set(keep), set(exclude)
     if len(keep_set) != len(keep) or len(exclude_set) != len(exclude) or keep_set & exclude_set:
         raise ValueError("Each episode can have only one review decision.")
-    rows = conn.execute("SELECT episode_id, num_frames FROM episodes ORDER BY episode_id").fetchall()
+    ds = dataset(conn, rule.dataset_id)
+    rows = conn.execute(f"SELECT episode_id,num_frames FROM episodes WHERE {ds.predicate()} ORDER BY episode_id",
+                        ds.args).fetchall()
     all_ids = {row[0] for row in rows}
     if (keep_set | exclude_set) - all_ids:
         raise ValueError("A review decision references an episode outside the loaded dataset.")
@@ -144,9 +152,9 @@ def export_manifest(conn, rule, keep, exclude):
     # 有序的来源键与帧数标识本次清单所对应的数据范围。
     inventory_digest = sha256(json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
     return dict(schema_version="safetraj-cleaning-manifest/v1", rule_version=RULE_VERSION,
-                source=dict(dataset="LIBERO no_noops RLDS", version="1.0.0", split="train",
+                source=dict(dataset=ds.record["display_name"]+" "+ds.record["source_format"], version=ds.record["version"], split=ds.record["split"],
                             inventory_sha256=inventory_digest,
-                            episode_key="suite/version/split/shard/zero_based_record"),
+                            episode_key=ds.record.get("episode_key_note","source_key")),
                 rule=rule.model_dump(mode="json"), safety_sql=matches["safety_sql"],
                 keep=sorted(keep_set), exclude=sorted(exclude_set),
                 unreviewed=sorted(all_ids - keep_set - exclude_set), remaining=sorted(all_ids - exclude_set),

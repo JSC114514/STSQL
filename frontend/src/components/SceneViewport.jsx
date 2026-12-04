@@ -20,11 +20,12 @@ function ViewIcon({type}) {
 export const SceneViewport = memo(function SceneViewport({
   layout, frames=EMPTY, intervals=EMPTY, step=0, playing=false, zones=EMPTY, selectedZoneId,
   mode='translate', onModeChange, onPreview, onCommit, references=EMPTY,
-  referenceEnabled=false, onReferenceToggle, sceneBounds,
+  referenceEnabled=false, onReferenceToggle, sceneBounds,metricFrame=false,
 }) {
   const t=useText();
   const lang=useLanguage();
-  const title=lang==='en' ? '3D Policy & Arm Trajectory (Static Tabletop t=0)' : '三维规则与机械臂轨迹（桌面道具为初态 t=0）';
+  const title=metricFrame?t('三维规则与末端轨迹（真机米制坐标系）'):
+    t('三维规则与机械臂轨迹（桌面道具为初态 t=0）');
   const host = useRef(null), engine = useRef(null);
   const [robot,setRobot]=useState(true);
   const [real, setReal] = useState(true);
@@ -116,7 +117,7 @@ export const SceneViewport = memo(function SceneViewport({
               if (modelStatus === 'error') { setReal(true); engine.current?.setReal(true); }
               else setReal(v=>!v);
             }}><ViewIcon type="cube"/>{t('实景')}</button>
-          <button type="button" data-testid="object-labels-toggle" aria-pressed={showLabels}
+          <button type="button" data-testid="object-labels-toggle" disabled={!layout?.objects?.length} aria-pressed={Boolean(layout?.objects?.length && showLabels)}
             onClick={()=>setShowLabels(v=>!v)}><ViewIcon type="labels"/>{t('标签')}</button>
           <button type="button" data-testid="reference-toggle" aria-pressed={referenceEnabled}
             title={t('叠加同任务的其他轨迹，最多 8 条')} onClick={()=>onReferenceToggle?.(!referenceEnabled)}>
@@ -142,9 +143,9 @@ export const SceneViewport = memo(function SceneViewport({
     <footer className="vp-footer">
       <span data-testid="scene-source">{layout?.available ?
         <>{t('参考初态')} <b>#{layout.source?.initial_state_index ?? 0}</b><i/>{t('物体')} <b>{layout.objects?.length ?? 0}</b><i/>{t('支撑面')} <b>{layout.table_z?.toFixed(3)} m</b></> :
-        t('支撑面高度未标定')}</span>
-      {layout?.robot && <span>{t('机械臂按实录关节同步，物体状态以原视频为准')}</span>}
-      <span className="vp-coord-note">{t('世界坐标 · Z 向上 · m')}</span>
+        t(metricFrame?'基座零高参考平面 · 桌面高度未标定':'支撑面高度未标定')}</span>
+      {layout?.robot && <span>{t(metricFrame?'实录七轴关节 · 光点为实测末端':'机械臂按实录关节同步，物体状态以原视频为准')}</span>}
+      <span className="vp-coord-note">{t(metricFrame?'基座坐标 · Z 向上 · m':'世界坐标 · Z 向上 · m')}</span>
     </footer>
   </section>;
 });

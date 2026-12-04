@@ -62,6 +62,7 @@ class Zone(QueryInput):
 class GlobalConstraints(QueryInput):
     max_disp: Threshold | None = None
     max_jerk: Threshold | None = None
+    contact_force_threshold_n: Threshold | None = None
     require_contact_force: bool = False
     require_collision: bool = False
     require_non_target_displacement: bool = False
@@ -75,8 +76,9 @@ class HighRelease(QueryInput):
 
 
 class PolicyQuery(QueryInput):
+    dataset_id: str | None = Field(default=None, min_length=1, max_length=128)
     suite: str = Field(min_length=1, max_length=64)
-    task_id: str = Field(pattern=r"^(?:[a-f0-9]{8}|[a-f0-9]{20})$")
+    task_id: str = Field(min_length=1, max_length=160)
     combinator: Literal["OR", "AND"] = "OR"
     zones: list[Zone] = Field(default_factory=list, max_length=5)
     global_constraints: GlobalConstraints = Field(default_factory=GlobalConstraints)
@@ -84,6 +86,31 @@ class PolicyQuery(QueryInput):
     strategy: Literal["full_scan", "summary_pruned"] = "full_scan"
     l2_high_release: HighRelease = Field(default_factory=HighRelease)
     threshold_source: ThresholdSource = "engineering_rule"
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_force_threshold(cls, value):
+        if not isinstance(value, dict):
+            return value
+        data = dict(value)
+        g = data.get("global_constraints", {})
+        if not isinstance(g, dict):
+            return data
+        g = dict(g)
+        if "contact_force_threshold_n" in data:
+            threshold = data.pop("contact_force_threshold_n")
+            if "contact_force_threshold_n" in g and threshold != g["contact_force_threshold_n"]:
+                raise ValueError("Conflicting contact-force thresholds")
+            g["contact_force_threshold_n"] = threshold
+        if g.get("contact_force_threshold_n") is not None:
+            g.setdefault("require_contact_force", True)
+        data["global_constraints"] = g
+        return data
+
+    @property
+    def force_limit(self):
+        value = self.global_constraints.contact_force_threshold_n
+        return 15.0 if value is None else value
 
     @field_validator("l2_high_release", mode="before")
     @classmethod
@@ -122,16 +149,28 @@ class PolicyQuery(QueryInput):
             signals.add("jerk")
         return sorted(signals)
 
-    def snapshot(self, canonical_task_id: str) -> dict:
+    def snapshot(self, canonical_task_id: str, dataset_id=None) -> dict:
         """存完整规则、完整任务键及所需观测。执行策略切换不改变审阅规则的身份。"""
         data = self.model_dump(mode="json", exclude={"strategy"})
+        data.pop("dataset_id", None)
+        if dataset_id is not None:
+            data["dataset_id"] = dataset_id
+        g = data["global_constraints"]
+        if dataset_id is not None and g["require_contact_force"]:
+            g["contact_force_threshold_n"] = self.force_limit
+        elif g.get("contact_force_threshold_n") is None or not g["require_contact_force"]:
+            g.pop("contact_force_threshold_n", None)
         data["task_id"] = canonical_task_id
         data["zones"].sort(key=lambda z: z["zone_id"])
         data["required_signals"] = self.required_signals()
-        data["rule_schema_version"] = 2
+        data["rule_schema_version"] = 3 if dataset_id is not None else 2
         return data
 
 
 def snapshot_hash(snapshot: dict) -> str:
     payload = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+# Historical verification clients import this name.
+Stage1Query = PolicyQuery

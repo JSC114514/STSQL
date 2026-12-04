@@ -1,5 +1,6 @@
 """Open the SafeTraj-SQL workbench with a local or downloadable dataset."""
 import argparse
+import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import shutil
@@ -44,13 +45,13 @@ def prepare(bundle, url):
     data = ROOT / Path(os.environ.get("SAFETRAJ_DATA_DIR", "data")).expanduser()
     current = data / "current"
     catalog = ROOT / Path(os.environ.get("SAFETRAJ_DB", current / DATABASE)).expanduser()
-    if catalog.is_file():
+    if catalog.is_file() and not (bundle or url):
         return
     if catalog != current / DATABASE:
-        raise ValueError(f"Database not found: {catalog}")
+        raise ValueError(f"To install a bundle, unset SAFETRAJ_DB and choose --data-dir. Configured database: {catalog}")
     if not bundle and not url:
-        raise ValueError("Data missing. Run python run_demo.py --bundle safetraj-sql-demo-data-v1.zip")
-    if current.is_symlink() or (current.exists() and (not current.is_dir() or any(current.iterdir()))):
+        raise ValueError("Data missing. Run python run_demo.py --bundle safetraj-sql-demo-data-v2.zip")
+    if not catalog.is_file() and (current.is_symlink() or (current.exists() and (not current.is_dir() or any(current.iterdir())))):
         raise ValueError(f"Data directory is occupied: {current}")
 
     data.mkdir(parents=True, exist_ok=True)
@@ -62,10 +63,25 @@ def prepare(bundle, url):
             print("Downloading the dataset…", flush=True)
             with urlopen(url, timeout=60) as src, bundle.open("wb") as dst:
                 shutil.copyfileobj(src, dst, 1024 * 1024)
+        with ZipFile(bundle) as archive:
+            report = json.loads(archive.read("build_report.json")) if "build_report.json" in archive.namelist() else {}
+
+        def already_installed():
+            if not catalog.is_file():
+                return False
+            installed = current / "build_report.json"
+            if installed.is_file():
+                previous = json.loads(installed.read_bytes()).get("database_sha256")
+                if previous and previous == report.get("database_sha256"):
+                    return True
+            raise ValueError("A different dataset is already installed. Add --data-dir data-v2 to install this bundle separately.")
+
+        if already_installed():
+            return
         extracted = Path(scratch) / "dataset"
         extracted.mkdir()
         unpack(bundle, extracted)
-        if catalog.is_file():
+        if already_installed():
             return
         try:
             # Windows requires an empty destination to be removed before rename.
@@ -73,7 +89,7 @@ def prepare(bundle, url):
                 current.rmdir()
             extracted.rename(current)
         except OSError:
-            if not catalog.is_file():
+            if not already_installed():
                 raise
 
 
@@ -85,10 +101,13 @@ def main():
     parser.add_argument("--host", default=os.environ.get("SAFETRAJ_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=os.environ.get("PORT", "8000"))
     parser.add_argument("--lang", choices=("en", "zh"), default="zh")
+    parser.add_argument("--data-dir", type=Path, help="Use a separate directory for data/current.")
     parser.add_argument("--open", action="store_true", help="Open the workbench in a browser.")
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
+    if args.data_dir is not None:
+        os.environ["SAFETRAJ_DATA_DIR"] = str(args.data_dir.expanduser().resolve())
     prepare(args.bundle, args.download_url)
     try:
         import uvicorn

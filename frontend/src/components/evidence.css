@@ -122,6 +122,14 @@
 .ed-chart { margin: 7px 13px 3px 9px; min-width: 0; min-height: 0; }
 .ed-chart svg { display: block; width: 100%; height: 100%; cursor: crosshair; }
 .ed-chart text { fill: #374151; font-size: 12px; }
+.ed-analysis:has(.force-legend){grid-template-rows:auto minmax(65px,1fr) auto auto auto}
+.ed-force-empty{align-self:center;text-align:center;color:#596574;font-size:13px}
+.force-legend{display:flex;align-items:center;gap:14px;padding:2px 14px 5px;color:#455568;font-size:11px}
+.force-legend span{display:inline-flex;align-items:center;gap:5px}.force-legend i{width:10px;height:8px;background:#e7eff9;border:1px solid #b3c8e0}
+.force-legend span:nth-child(2) i{width:6px;height:6px;border:0;border-radius:50%;background:#bf3439}
+.station .force-legend button{margin-left:auto;min-height:21px;font-size:11px}
+.station .ed-decisions .ed-decision.keep[aria-pressed=true]{background:#17623e;color:#fff;border-color:#17623e;font-weight:700}
+.station .ed-decisions .ed-decision.exclude[aria-pressed=true]{background:#922c37;color:#fff;border-color:#922c37;font-weight:700}
 .ed-gridline { stroke: #DCDFE4; stroke-width: 1px; }
 .ed-navigation { border-top: 1px solid var(--ed-line); margin: 0; padding: 8px 14px;
   max-height: 84px; overflow: auto; scrollbar-width: thin; }
@@ -136,6 +144,7 @@
   color: #8C2121; font-family: var(--ed-mono); font-size: 11px; line-height: 16px; }
 .ed-chip-key { width: 5px; height: 5px; border-radius: 1px; background: #DC2626; }
 .ed-chip-key.speed { background: #D97706; }
+.ed-chips .ed-chip[aria-current=step]{border-color:#a54343;background:#fbe8e8;font-weight:650}
 .ed-chips .ed-l2 { border-color: #DCDFE4; color: #525B6A; background: #F6F7F9; }
 .ed-review { border-top: 1px solid var(--ed-line); padding: 8px 14px; }
 .ed-review-head { min-height: 26px; }

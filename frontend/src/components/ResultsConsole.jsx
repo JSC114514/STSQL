@@ -6,7 +6,7 @@ import {shortEpisode,decisionLabels} from './rules';
 const tabs=[['H','送审'],['U','待定'],['S','通过'],['E','全部']];
 const compactTabs={S:'Pass S',H:'Hit H',U:'Unk U',E:'All E'};
 export const ResultsConsole=React.memo(function ResultsConsole({result,ready,tab,onTab,videoOnly,onFilter,
-    rows,selectedId,onSelect,decisions,l2Ids}) {
+    rows,selectedId,onSelect,decisions,l2Ids,onWitness}) {
   const t=useText();
   const lang=useLanguage();
   const f=result?.funnel;
@@ -17,7 +17,10 @@ export const ResultsConsole=React.memo(function ResultsConsole({result,ready,tab
         aria-label={lang==='en'?t(label)+' '+k+' '+(f?.[k]??'…'):undefined} onClick={()=>onTab(k)}>
         {lang==='en'?compactTabs[k]:label+(k==='E'?'':' '+k)} <span className="mono" data-testid={k==='E'?'tab-count-E':'stat-'+k}>{f?.[k]??'—'}</span></button>)}</div>
     <div className="list-filters">
-      <label><input type="checkbox" data-testid="filter-video" checked={videoOnly} onChange={e=>onFilter('video',e.target.checked)}/>{t('仅含视频')}</label></div>
+      <label><input type="checkbox" data-testid="filter-video" checked={videoOnly} onChange={e=>onFilter('video',e.target.checked)}/>{t('仅含视频')}</label>
+      {onWitness && <div className="witness-pair">{[['000034',170],['000025',114]].map(([serial,step])=>
+        <button key={serial} type="button" data-testid={'witness-'+serial} disabled={!ready}
+          aria-pressed={shortEpisode(selectedId)===serial} onClick={()=>onWitness(serial,step)}>{serial}</button>)}</div>}</div>
     <div role="listbox" aria-label={t('轨迹，编号为分片 / 片内序号')} className="episode-list">
       {rows.map(row=>{
         const mark=decisions[row.episode_id]?.human_decision || 'pending';
@@ -31,7 +34,10 @@ export const ResultsConsole=React.memo(function ResultsConsole({result,ready,tab
           <span className="episode-short mono">{shortEpisode(row.episode_id)}</span>
           <span className="list-icon">{row.has_video && <Icon name="video" size={13}/>}</span>
           <span className="row-reason">{subtitle}{l2Ids.has(row.episode_id)?t(' · L2 待复核'):''}</span>
-          <i className={'decision-dot dot-'+mark} aria-label={t('人工')+t(decisionLabels[mark])}/></button>;
+          {mark!=='pending' && <span className="row-decision">
+            <b className={'decision-pill '+mark}>{lang==='en'?(mark==='keep'?'KEEP':'EXCL'):decisionLabels[mark]}</b>
+            {decisions[row.episode_id].is_override && <b className="decision-pill override">{lang==='en'?'OVR':'覆判'}</b>}
+          </span>}</button>;
       })}
       {!rows.length && <p className="empty-compact">{ready?t('当前筛选没有轨迹。'):t('正在查询轨迹…')}</p>}
     </div>

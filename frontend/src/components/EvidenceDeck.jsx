@@ -89,7 +89,7 @@ function intervalText(interval, lang, t) {
   return name+' · '+firstPair+(a===b?'':' … '+lastPair)+t(' · 插值');
 }
 
-function EvidenceIntervals({intervals, l2Candidates, verdict, missingSignals, onSeek}) {
+function EvidenceIntervals({intervals, l2Candidates, verdict, missingSignals, onSeek,step}) {
   const t=useText();
   const lang=useLanguage();
   return <div className="ed-navigation">
@@ -105,7 +105,7 @@ function EvidenceIntervals({intervals, l2Candidates, verdict, missingSignals, on
           const text = intervalText(item,lang,t);
           return <button type="button" className="ed-chip" key={[item.zone_id,item.start_step,item.match_kind].join('/')}
             data-testid="hit-interval" data-start={item.start_step} data-end={item.end_step}
-            data-kind={item.match_kind} data-target={target} title={text+t('，跳转至 Step ')+target}
+            data-kind={item.match_kind} data-target={target} aria-current={item.start_step<=step && step<=item.end_step?'step':undefined} title={text+t('，跳转至 Step ')+target}
             onClick={()=>onSeek(target)}>
             <span className={'ed-chip-key '+(item.rule_type==='speed_zone'?'speed':'')}/>{text}
           </button>;
@@ -181,26 +181,55 @@ function PausedVideoFrame({videoRef,step,fps}) {
   return <canvas ref={frame} width="512" height="256" className="ed-paused-frame" aria-hidden="true" hidden/>;
 }
 
-export function EvidenceDeck({episode, clock, intervals = EMPTY, l2Candidates = EMPTY, verdict, decision,
+export function EvidenceDeck({datasetId,guide,hasForce,episode, clock, intervals = EMPTY, clauses=EMPTY,rule,l2Candidates = EMPTY, verdict, decision,
   onDecision, onAdopt, onHistory, busy, canDecide, missingSignals = EMPTY}) {
   const t=useText();
-  const [field,setField] = useState('step_disp');
+  const [metric,setMetric] = useState(null);
+  const realRobot=datasetId==='fmb';
+  const field=metric?.guide===guide && metric?.dataset===datasetId?metric.field:(hasForce?'contact_force':'step_disp');
+  const setField=field=>setMetric({dataset:datasetId,guide,field});
   const frames = episode?.frames || EMPTY;
   const frame = frames[clock.step];
   const ranges = useMemo(()=>mergedRanges(intervals),[intervals]);
   const hit = ranges.some(([a,b])=>a<=clock.step && clock.step<=b);
-  const unit = field==='jerk_step' ? t('mm/步³') : t('mm/步');
+  const force=field==='contact_force';
+  const jointSamples=rule.geometry_mode==='point' && rule.combinator==='AND' && hasForce &&
+    clauses.length>1 && clauses.some(c=>c.clause_id==='contact_force');
+  const chips=useMemo(()=>jointSamples?ranges.map(([start_step,end_step])=>({
+    start_step,end_step,zone_id:'AND',zone_name:'AND',match_kind:'point'
+  })):intervals,[jointSamples,ranges,intervals]);
+  const threshold=rule.global_constraints.require_contact_force?(rule.global_constraints.contact_force_threshold_n??15):null;
+  const unit = force?'N':field==='jerk_step' ? t('mm/步³') : t('mm/步');
+  // 禁区使用逐条款几何证据，保留最终通过的轨迹在框内的采样区间。
+  const zoneRanges=useMemo(()=>{
+    const active=rule.zones.filter(z=>z.enabled),keepIds=new Set(active.filter(z=>z.type==='keep_out').map(z=>z.zone_id));
+    const portions=clauses.filter(c=>keepIds.has(c.clause_id)).flatMap(c=>c.hit_intervals);
+    const speed=active.filter(z=>z.type==='speed_zone');
+    if(speed.length)for(const f of frames){
+      if(speed.some(({bounds:b})=>['x','y','z'].every(a=>f['ee_'+a]>=b[a+'_min'] && f['ee_'+a]<=b[a+'_max'])))
+        portions.push({start_step:f.step,end_step:f.step});
+    }
+    return mergedRanges(portions);
+  },[rule.zones,clauses,frames]);
+  const zonePeak=useMemo(()=>{
+    let peak=null;
+    for(const [a,b] of zoneRanges)for(let k=a;k<=b;k++){
+      const f=frames[k];
+      if(Number.isFinite(f?.contact_force) && (!peak || f.contact_force>peak.contact_force))peak=f;
+    }
+    return peak;
+  },[frames,zoneRanges]);
   return <div className="evidence-deck" data-testid="evidence-deck">
     <section className="ed-media" aria-label={t('同步证据回放')}>
       <header className="ed-panel-head"><h2><Icon name="video" size={17}/>{(episode?.video_url?t('双视角实录（物体实时运动证据）'):t('数值证据'))}</h2>
-        <span className="ed-spec">{episode?.video_url?'512 × 256 · 20 fps':episode?'20 fps':'—'}</span>
+        <span className="ed-spec">{episode?(episode.video_url?'512 × 256 · ':'')+episode.video_fps+' fps':'—'}</span>
       </header>
       <div className={'ed-surface '+(episode?.video_url?'has-video':'')}>
         {episode?.video_url ? <div className="ed-cameras">
-          <video key={episode.episode_id} data-testid="episode-video" width="512" height="256" aria-label={t('前视与腕部同步视频')}
+          <video key={episode.episode_id} data-testid="episode-video" width="512" height="256" aria-label={t(realRobot?'侧视与腕部同步视频':'前视与腕部同步视频')}
             muted playsInline preload="auto" ref={clock.videoRef} src={episode.video_url} loop={clock.loop} onClick={clock.toggle}/>
           {!clock.playing && <PausedVideoFrame key={'frame-'+episode.episode_id} videoRef={clock.videoRef} step={clock.step} fps={episode.video_fps}/>}
-          <span className="ed-camera ed-camera-front">{t('前视')}</span>
+          <span className="ed-camera ed-camera-front">{t(realRobot?'侧面相机':'前视')}</span>
           <span className="ed-camera ed-camera-wrist">{t('腕部')}</span>
         </div> : episode ? <Telemetry frame={frame} step={clock.step} hit={hit} verdict={verdict} missingSignals={missingSignals}/>
           : <span className="ed-empty">{t('读取轨迹…')}</span>}
@@ -209,16 +238,23 @@ export function EvidenceDeck({episode, clock, intervals = EMPTY, l2Candidates = 
     </section>
     <section className="ed-analysis" aria-label={t('运动曲线与人工裁定')}>
       <header className="ed-panel-head"><h2><Icon name="wave" size={17}/>{t('运动曲线')}</h2>
-        <span className="ed-metric-reading">{reading(frame?.[field], 1000, 2)} <small>{unit}</small></span>
+        <span className="ed-metric-reading" data-testid="metric-reading">{reading(frame?.[field], force?1:1000, 2)} <small>{unit}</small></span>
         <div className="ed-metric-switch" role="group" aria-label={t('运动曲线指标')}>
           <button type="button" data-testid="metric-disp" aria-pressed={field==='step_disp'}
             onClick={()=>setField('step_disp')}>{t('单步位移')}</button>
           <button type="button" data-testid="metric-jerk" aria-pressed={field==='jerk_step'}
             onClick={()=>setField('jerk_step')}>{t('三阶差分')}</button>
+          <button type="button" data-testid="metric-force" aria-pressed={force}
+            onClick={()=>setField('contact_force')}>{t('合外力 (N)')}</button>
         </div>
       </header>
-      <FrameEvidenceChart frames={frames} step={clock.step} ranges={ranges} field={field} onSeek={clock.seek}/>
-      <EvidenceIntervals intervals={intervals} l2Candidates={l2Candidates} verdict={verdict}
+      {force && !hasForce?<p className="ed-force-empty" data-testid="force-empty">{t('当前归档未记录 contact_force 通道。')}</p>:
+        <FrameEvidenceChart frames={frames} step={clock.step} ranges={ranges} field={field} onSeek={clock.seek}
+          threshold={threshold} zoneRanges={zoneRanges} hasZones={rule.zones.some(z=>z.enabled)}/>}
+      {force && hasForce && <div className="force-legend"><span><i/>{t('框内采样步')}</span>
+        <span><i/>{t('同帧命中')}</span>{zonePeak && <button type="button" data-testid="zone-peak"
+          onClick={()=>clock.seek(zonePeak.step)}>{t('框内峰值')} {zonePeak.contact_force.toFixed(1)} N · {zonePeak.step}</button>}</div>}
+      <EvidenceIntervals intervals={chips} step={clock.step} l2Candidates={l2Candidates} verdict={verdict}
         missingSignals={missingSignals} onSeek={clock.seek}/>
       <ReviewControls episodeId={episode?.episode_id} decision={decision} onDecision={onDecision}
         onAdopt={onAdopt} onHistory={onHistory} busy={busy} canDecide={canDecide}/>

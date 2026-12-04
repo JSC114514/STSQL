@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+from math import isfinite
 
 PHYSICAL = {
     "contact_force": "Contact Force",
@@ -33,7 +34,7 @@ class Observations:
     partial: set = field(default_factory=set)
 
 
-def declarations(rule, parameters, names, available):
+def declarations(rule, parameters, names, available, numeric_force=False):
     clauses = []
     for key, kind, *bounds_and_limits in parameters:
         disp, jerk = bounds_and_limits[-2:]
@@ -50,12 +51,13 @@ def declarations(rule, parameters, names, available):
     for signal in sorted(rule.physical_signals()):
         key = signal if signal not in names else f"__{signal}__"
         present = signal in available
-        clauses.append(Clause(key, PHYSICAL[signal], "physical", (signal,),
-                              absent=() if present else (signal,), unavailable=present))
+        measured = signal == "contact_force" and numeric_force
+        clauses.append(Clause(key, PHYSICAL[signal], "force" if measured else "physical", (signal,),
+                              absent=() if present else (signal,), unavailable=present and not measured))
     return clauses
 
 
-def sparse_truth(fetch, rule, task, parameters, rules_cte, point, segment, overlap):
+def sparse_truth(fetch, rule, task, parameters, rules_cte, point, segment, overlap, ds):
     """Return only hits or incomplete observations; F is implicit at every other declared step.
 
     Reconstruct expected steps from episodes.num_frames so a missing row survives pruning.
@@ -65,7 +67,7 @@ def sparse_truth(fetch, rule, task, parameters, rules_cte, point, segment, overl
     candidates = set()
     if not parameters:
         return observations, candidates
-    scope = [task["suite"], task["task_id"]]
+    scope = ds.args + [task["suite"], task["task_id"]]
     params = [v for row in parameters for v in row] + scope * 3
     exact_geometry = point("ee_") if rule.geometry_mode == "point" else segment()
     exact_geometry = exact_geometry.replace("r.", "f.")
@@ -92,15 +94,15 @@ def sparse_truth(fetch, rule, task, parameters, rules_cte, point, segment, overl
     sql = f"""WITH {rules_cte(parameters)},
         candidates AS MATERIALIZED (
             SELECT t.episode_id,r.zone_id FROM traj_index t CROSS JOIN rules r
-            WHERE t.suite=? AND t.task_id=? AND (
+            WHERE {ds.task_filter("t.")} AND (
                 (r.kind IN ('keep_out','speed_zone') AND ({overlap()}))
                 OR (r.kind='global_disp' AND t.max_step_disp > r.dlim)
                 OR (r.kind='global_jerk' AND t.max_jerk_step > r.jlim))
         ), expected AS (
             SELECT episode_id,num_frames,unnest(range(num_frames)) AS step
-            FROM episodes WHERE suite=? AND task_id=?
+            FROM episodes WHERE {ds.task_filter()}
         ), stored AS (
-            SELECT * FROM frames WHERE suite=? AND task_id=?
+            SELECT * FROM frames WHERE {ds.task_filter()}
         ), samples AS (
             SELECT e.episode_id,e.step,e.num_frames,f.ee_x,f.ee_y,f.ee_z,
                    f.prev_x,f.prev_y,f.prev_z,f.step_disp,f.jerk_step,
@@ -154,6 +156,42 @@ def sparse_truth(fetch, rule, task, parameters, rules_cte, point, segment, overl
     return observations, candidates
 
 
+def force_truth(fetch, rule, ds, task, clause, observations):
+    """A complete finite summary can clear an episode; a missing sample must survive pruning."""
+    scope = ds.args + [task["suite"], task["task_id"]]
+    restrict = "SEMI JOIN candidates USING(episode_id)" if rule.strategy == "summary_pruned" else ""
+    sql = f"""WITH eligible AS MATERIALIZED (
+            SELECT episode_id,num_frames FROM episodes WHERE {ds.task_filter()}),
+        stored AS (SELECT episode_id,step,contact_force FROM frames WHERE {ds.task_filter()}),
+        samples AS MATERIALIZED (
+            SELECT e.episode_id,u.step,f.contact_force AS force_n
+            FROM eligible e CROSS JOIN LATERAL unnest(range(e.num_frames)) u(step)
+            LEFT JOIN stored f ON f.episode_id=e.episode_id AND f.step=u.step),
+        summaries AS (SELECT * FROM traj_index WHERE {ds.task_filter()}),
+        candidates AS MATERIALIZED (
+            SELECT e.episode_id FROM eligible e LEFT JOIN summaries t USING(episode_id)
+            WHERE t.observed_contact_force_steps IS DISTINCT FROM e.num_frames
+               OR t.missing_contact_force_steps IS DISTINCT FROM 0
+               OR t.max_contact_force IS NULL OR t.max_contact_force > ?::DOUBLE
+            UNION SELECT episode_id FROM samples WHERE NOT coalesce(isfinite(force_n),false)),
+        exact AS (SELECT s.* FROM samples s {restrict})
+        SELECT episode_id,step,force_n FROM exact
+            WHERE NOT coalesce(isfinite(force_n),false) OR force_n > ?::DOUBLE
+        UNION ALL SELECT episode_id,NULL,NULL FROM candidates"""
+    candidates = set()
+    for eid, step, value in fetch(sql, scope * 3 + [rule.force_limit, rule.force_limit]):
+        if step is None:
+            candidates.add(eid)
+            continue
+        item = observations[(eid, clause.key)]
+        if value is None or not isfinite(value):
+            item.unknown.add(step)
+            item.partial.add("contact_force")
+        else:
+            item.hits[step] = ("force_step", None, None, value)
+    return candidates
+
+
 def _interval(clause, steps):
     first, last = steps[0][0], steps[-1][0]
     kinds = {sample[1][0] for sample in steps}
@@ -174,6 +212,10 @@ def _interval(clause, steps):
                     peak_value=jerk if peak_metric == "jerk_step" else disp,
                     is_interpolated=segment, requires_interpolation="segment_crossing" in kinds,
                     endpoint_steps=[max(0, first-1), last] if segment else None)
+    if clause.kind == "force":
+        peak = max(sample[1][3] for sample in steps)
+        interval.update(peak_contact_force_n=peak, peak_metric="contact_force", peak_value=peak,
+                        exceeded_metrics=["contact_force"])
     if segment:
         interval["endpoint_mapping"] = dict(end_steps=[first,last], offsets=[-1,0],
                                             first_pair=[max(0, first-1),first], last_pair=[last-1,last])

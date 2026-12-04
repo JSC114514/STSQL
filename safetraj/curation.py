@@ -6,6 +6,8 @@ from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
+from .catalog import dataset as get_dataset
+
 
 MEDIA_LIFECYCLE = (
     "References identify source episodes and retained-step intervals. The manifest copies no media "
@@ -62,13 +64,24 @@ def _transaction(path, *, write=False):
         db.close()
 
 
-def source_dataset(conn):
-    inventory, episodes, frames = conn.execute(
-        "SELECT inventory_sha256, episode_count, frame_count FROM dataset_info"
-    ).fetchone()
-    return {"name": "LIBERO no_noops", "format": "RLDS", "version": "1.0.0", "split": "train",
-            "inventory_sha256": inventory, "episode_count": episodes, "frame_count": frames,
-            "media_lifecycle_note": MEDIA_LIFECYCLE}
+def source_dataset(conn, dataset_id=None):
+    ds = get_dataset(conn, dataset_id)
+    record = ds.record
+    if ds.modern:
+        inventory, episodes, frames = (record[k] for k in ("inventory_sha256","episode_count","frame_count"))
+    else:
+        inventory, episodes, frames = conn.execute(
+            "SELECT inventory_sha256, episode_count, frame_count FROM dataset_info").fetchone()
+    return {"name": record["display_name"], "format": record["source_format"], "version": record["version"],
+            "dataset_id": ds.id, "catalog_version": 5 if ds.modern else 4, "split":record["split"],
+            "inventory_sha256":inventory,"episode_count":episodes,"frame_count":frames,
+            "media_lifecycle_note":MEDIA_LIFECYCLE}
+
+
+def ledger_inventory(descriptor):
+    if descriptor.get("catalog_version") == 5:
+        return descriptor["dataset_id"] + ":" + descriptor["inventory_sha256"]
+    return descriptor["inventory_sha256"]
 
 
 def _machine_rows(result):
@@ -77,7 +90,7 @@ def _machine_rows(result):
 
 
 def _scope_key(result, dataset, collection):
-    return (dataset["inventory_sha256"], collection, result["scope"]["suite"], result["scope"]["task_id"])
+    return (ledger_inventory(dataset), collection, result["scope"]["suite"], result["scope"]["task_id"])
 
 
 def _latest(db, scope_key):
@@ -93,7 +106,7 @@ def _latest(db, scope_key):
 def _record(result, episode_id, verdict, evidence, choice, origin, timestamp):
     decision = choice["human_decision"]
     return {
-        "episode_id": episode_id, "source_key": episode_id,
+        "episode_id":episode_id, "source_key":evidence["source_key"], "dataset_id":result["scope"]["dataset_id"],
         "suite": result["scope"]["suite"], "task_id": result["scope"]["task_id"],
         "rule_version_hash": result["query_meta"]["rule_version_hash"],
         "rule_verdict": verdict, "rule_status": {"S":"compliant","H":"violating","U":"unknown"}[verdict],
@@ -188,6 +201,7 @@ def manifest(path, dataset, collection, result):
         "rule_snapshots": snapshots, "decisions": records, "curation_summary": summary,
         "combinator": result["rule_snapshot"]["combinator"],
         "naive_baseline_summary": result["naive_baseline_summary"],
+        "sql_where_baseline_summary":result["sql_where_baseline_summary"],
         "p2_recovery": result["p2_recovery"],
         "media_lifecycle_note": MEDIA_LIFECYCLE,
         "decision_semantics": ("S/H/U counts use the active rule. Each decision uses its recorded rule. "

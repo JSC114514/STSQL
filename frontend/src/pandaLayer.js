@@ -38,6 +38,7 @@ export function createPandaLayer(scene,canvas,invalidate,software) {
     if (!base.visible) {invalidate();return;}
     for (const b of bindings) {
       const q=b.index<7 ? frame.joint_angles[b.index] : b.index===7 ? frame.finger_l : frame.finger_r;
+      if (!Number.isFinite(q)) continue;
       const distance=q-b.reference;
       b.node.position.copy(b.pos);
       if (b.kind==='hinge') {
@@ -55,7 +56,7 @@ export function createPandaLayer(scene,canvas,invalidate,software) {
     invalidate();
   }
   function setLayout(layout) {
-    const info=layout?.robot,key=info?info.model_url+' '+layout.suite+'/'+layout.task_id:'';
+    const info=layout?.robot,key=info?[info.model_url,layout.dataset_id,layout.suite,layout.task_id].join('/'):'';
     if (key===layoutKey) return;
     layoutKey=key;
     const ticket=++version;
@@ -65,7 +66,7 @@ export function createPandaLayer(scene,canvas,invalidate,software) {
     assets(info).then(([tree,gltf])=>{
       if (ticket!==version) return;
       const task=tree.tasks[layout.suite+'/'+layout.task_id];
-      base.matrix.fromArray(task.world_from_base).transpose();base.matrixWorldNeedsUpdate=true;
+      base.matrix.fromArray(info.world_from_base??task.world_from_base).transpose();base.matrixWorldNeedsUpdate=true;
       const clone=gltf.scene.clone(true);
       if (software) {
         if (!softwareMeshes.has(gltf.scene)) {
@@ -82,6 +83,8 @@ export function createPandaLayer(scene,canvas,invalidate,software) {
         return {node,quat,pos:new THREE.Vector3(...b.pos),axis:new THREE.Vector3(...b.joint.axis),
           anchor:new THREE.Vector3(...b.joint.anchor),reference:b.joint.reference,kind:b.joint.kind,index:jointOrder.indexOf(b.joint.name)};
       });
+      // FMB 没有记录以米为单位的双指位置，隐藏指爪网格。
+      if(info.metric_fingers===false)for(const b of bindings)if(b.index>=7)b.node.visible=false;
       tip=new THREE.Object3D();tip.position.fromArray(tree.ee_site.pos);
       clone.getObjectByName(tree.ee_site.body).add(tip);
       zUp.add(clone);root=clone;canvas.dataset.robotState='ready';pose();

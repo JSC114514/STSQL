@@ -2,78 +2,94 @@
 
 **English** | [中文](README_zh.md)
 
-SafeTraj-SQL is a workbench for spatiotemporal queries and three-valued
-compliance review over archived robot demonstrations.
-Draw a region around an object, find the steps at which the gripper entered
-it, and open the corresponding camera views.
-When a sensor channel is missing, the system keeps the conclusions that
-follow from the available observations.
+SafeTraj-SQL queries archived robot demonstrations by task, position and
+sensor readings. Draw a region, set a force limit, and inspect the camera
+frames where both conditions hold. A missing sensor reading can leave a
+decision open even when the task succeeded.
 
-![The wine-bottle task with a keep-out region, synchronized camera views, and a missing contact-force clause](assets/workbench.png)
+![Interactive trajectory review with synchronized camera and sensor evidence](assets/workbench.png)
 
-## Quick Start
+## Run locally
 
-1. Clone the repository and enter the project directory.
+1. Clone the repository and enter the checkout.
 
    ```sh
    git clone https://github.com/JSC114514/SafeTraj-SQL.git
    cd SafeTraj-SQL
    ```
 
-2. Download `safetraj-sql-demo-data-v1.zip` from the release assets.
-   Save the ZIP beside `run_demo.py` and leave it zipped.
-   [Demo data](https://github.com/JSC114514/SafeTraj-SQL/releases/tag/demo-data-v1)
+2. Place `safetraj-sql-demo-data-v2.zip` beside `run_demo.py`.
+   Use the supplied archive, or get it from the repository's release assets
+   when available. Leave the file zipped. [Releases](https://github.com/JSC114514/SafeTraj-SQL/releases)
 
-3. With Python 3.10 or newer, install the dependencies and start the server.
+3. In a Python 3.10–3.12 environment, install the dependencies and launch.
 
    ```sh
    python -m pip install -r requirements-demo.txt
-   python run_demo.py --bundle safetraj-sql-demo-data-v1.zip --lang en --open
+   python run_demo.py --bundle safetraj-sql-demo-data-v2.zip --lang en --open
    ```
 
-The same commands work on Windows, macOS, and Linux.
-The prebuilt interface runs without Node.js or a simulator.
-The terminal prints the local address. Keep the terminal open while you
-use the workbench and press `Ctrl+C` to stop it.
-On later runs you can omit `--bundle`.
+The first launch installs the archive into `data/current/`.
+The server prints its local address, normally `http://127.0.0.1:8000`.
+Later, run `python run_demo.py --lang en --open`. Use `Ctrl+C` to stop it.
+For a second installation alongside older data, append `--data-dir data-v2`
+to the installation command and to subsequent launches.
+The server uses the bundled interface in `frontend/dist/`.
+Python and a WebGL-capable browser are sufficient for playback.
 
-## Demo Walkthrough
+## What is in the catalog?
 
-The three buttons in the top bar use the same 36 demonstrations of putting
-a wine bottle on a rack. The banner shows Review H, Unknown U, and Pass S.
-Each demonstration records the gripper position,
-and none records contact force.
+- **LIBERO** contains 1,693 demonstrations across 40 simulated tasks.
+  All trajectories have numeric observations. The archive provides 322
+  dual-view videos at 20 fps, including all 36 wine-bottle demonstrations.
+  The 3D tabletop depicts the reference initial state. The camera views
+  show object motion. This archive has no force channel.
+- **FMB** contains 36 real Franka recordings of inserting object 3 on board 1,
+  with 6,219 samples and 36 side/wrist videos at 10 fps. The force trace
+  is the norm of the recorded external-force estimate, in newtons.
+  Joint angles animate the arm in its base frame. The marker follows
+  the recorded end effector. The grid provides a metric reference.
+- Source adapters in `safetraj/adapters/` map each dataset to task,
+  episode and frame relations, declare available signals, and preserve
+  the source episode identifiers and sampling rates in DuckDB.
 
-- **1. Process Evidence (P1).**
-  Select the first scene. Episode `01 / 21` enters the keep-out region at
-  steps 128–131. Click the interval below the motion plot to inspect the
-  arm trajectory and both camera views at that step.
-  The region query sends 17 episodes for review and passes 19.
+## Four guided queries
 
-- **2. Missing-Sensor OR (P2).**
-  Add a contact-force clause with OR. Entering the region suffices to
-  send the same 17 episodes for review. The other 19 are unknown because
-  the demonstrations contain no force readings.
+The banner reports **Review H**, **Unknown U** and **Pass S**.
+All four examples use sampled positions; AND requires clauses to hold at the same step.
 
-- **3. Missing-Sensor AND (P2).**
-  Require both conditions at the same step. The 19 episodes that stay
-  outside the region pass the rule. The 17 that enter remain unknown.
-  To try a human override, return to the OR scene, mark `01 / 21` as
-  **Keep**, then select **Export manifest** and **Download JSON**.
-  The manifest preserves both the rule verdict and your decision.
+1. **Process (LIBERO).** The keep-out region splits the wine task into
+   17 review and 19 pass episodes. Select `01 / 21` and click the interval
+   128–131 to inspect the original camera frames at the crossing.
+2. **Real Force AND (FMB).** Apply the region and a strict 15 N threshold.
+   Eleven episodes enter above the limit. Of the 25 passes, 23 enter
+   below or at the limit and two stay outside. Episode `000034` reaches
+   24.1 N in the region at step 170. Click `000025` to see a pass at 5.9 N.
+3. **Missing OR (LIBERO).** The same spatial evidence establishes 17 hits.
+   The remaining 19 episodes need a force reading to resolve the rule.
+4. **Missing AND (LIBERO).** Staying outside establishes 19 passes.
+   The 17 episodes that enter remain unknown because force was not recorded.
 
-## Data & License
+## Review and export
 
-The demonstrations come from OpenVLA’s modified LIBERO data, and the
-SafeTraj-SQL code is available under the MIT License.
-[OpenVLA data preparation](https://github.com/openvla/openvla/blob/main/experiments/robot/libero/regenerate_libero_dataset.py)
-· [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO)
-· [MIT License](LICENSE)
+Select an interval or click the trace to move the cameras, arm and cursor
+to the same sample. In the force view, shading marks samples inside the region
+and red points mark simultaneous hits. Click the in-zone peak to inspect it.
+Change the threshold and press Enter or leave the field to rerun the query.
+
+Select **Keep** or **Exclude** to record a decision. **OVR** marks a human
+override of the machine verdict. **Export manifest** downloads a JSON record
+with the dataset, rule, step intervals and review decisions.
+Media stay in the installed data directory.
+
+## Source and license
+
+The server is in `safetraj/`; the React workbench is in `frontend/src/`.
+The MIT license applies to the workbench code. The original projects
+document their data collection and distribution terms.
+[License](LICENSE) · [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) · [OpenVLA data preparation](https://github.com/openvla/openvla/blob/main/experiments/robot/libero/regenerate_libero_dataset.py) · [FMB recordings](https://huggingface.co/datasets/robot-lev/fmb_multi)
 
 ## Citation
-
-The software entry below can be used pending the DASFAA 2027 demo
-bibliography.
 
 ```bibtex
 @misc{safetrajsql,

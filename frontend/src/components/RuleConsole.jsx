@@ -49,7 +49,26 @@ function MetricLimit({label,value,quantiles,onCommit,testid,unit=null}) {
   </div>;
 }
 
-export function RuleConsole({rule,zones,selectedId,onSelect,onAdd,onRemove,onEdit,onChange}) {
+function ForceLimit({constraints,hasForce,onChange}) {
+  const t=useText(),threshold=constraints.contact_force_threshold_n??15;
+  const [draft,setDraft]=useState(String(threshold));
+  useEffect(()=>setDraft(String(threshold)),[threshold]);
+  function commit(input){
+    const value=input.valueAsNumber;
+    if(!input.validity.valid || !Number.isFinite(value) || value<0){setDraft(String(threshold));return;}
+    if(value!==threshold)onChange({...constraints,require_contact_force:!!constraints.require_contact_force,contact_force_threshold_n:value});
+  }
+  return <div className="force-clause"><div className="force-controls">
+    <label className="force-check"><input type="checkbox" data-testid="require-force" checked={!!constraints.require_contact_force}
+      onChange={e=>onChange({...constraints,require_contact_force:e.target.checked,contact_force_threshold_n:threshold})}/>
+      {t('接触力超限')}</label>
+    <label className="force-value"><input type="number" min="0" step="any" required data-testid="force-threshold"
+      aria-label={t('合外力阈值 (N)')} value={draft} onChange={e=>setDraft(e.target.value)}
+      onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} onBlur={e=>commit(e.currentTarget)}/> N</label>
+  </div>{!hasForce && <small data-testid="missing-force">{t('当前数据集缺测')}</small>}</div>;
+}
+
+export function RuleConsole({rule,zones,selectedId,onSelect,onAdd,onRemove,onEdit,onChange,hasForce}) {
   const t=useText(),lang=useLanguage(),full=zones.length>=5;
   return <section className="rule-console" aria-label={t('审核条款')}>
     <div className="console-heading"><h2><Icon name="sliders"/>{t('审核条款')}</h2>
@@ -72,9 +91,8 @@ export function RuleConsole({rule,zones,selectedId,onSelect,onAdd,onRemove,onEdi
           onClick={e=>{e.stopPropagation();onRemove(z.zone_id);}}><Icon name="trash" size={14}/></button>
       </div>)}</div>
 
-      <label className="force-check"><input type="checkbox" data-testid="require-force" checked={!!rule.global_constraints.require_contact_force}
-        onChange={e=>onChange({global_constraints:{...rule.global_constraints,require_contact_force:e.target.checked}})}/>
-        <span>{t('接触力超限')} <code>contact_force</code></span></label>
+      <ForceLimit key={rule.dataset_id} constraints={rule.global_constraints} hasForce={hasForce}
+        onChange={global_constraints=>onChange({global_constraints})}/>
     </div>
   </section>;
 }

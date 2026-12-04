@@ -11,6 +11,7 @@ export const decisionLabels = {keep:'保留',exclude:'排除',pending:'待复核
 export function shortEpisode(id) {
   if (!id) return '';
   const [shard,record] = id.split('/').slice(-2);
+  if (id.startsWith('fmb/')) return record;
   const serial = /-(\d+)-of-/.exec(shard)?.[1];
   return serial ? `${String(Number(serial)).padStart(2,'0')} / ${String(Number(record)).padStart(2,'0')}` : id;
 }
@@ -19,7 +20,8 @@ export function initialRule(meta,scene,classic=false) {
   const zones=classic ? [{zone_id:'classic',name:'Classic Speed Zone',type:'speed_zone',enabled:true,
     bounds:boundsObject(meta.preset.rule.zone),max_disp:meta.preset.rule.min_step_disp,max_jerk:null}] :
     (preset?.zones || []).map((z,i)=>({...z,name:'Keep-Out '+(i+1),enabled:i===0}));
-  return {suite:scene.suite,task_id:scene.task_id,zones,combinator:'OR',global_constraints:{},geometry_mode:'point',
+  return {dataset_id:scene.dataset_id,suite:scene.suite,task_id:scene.task_id,zones,
+    combinator:preset?.combinator || 'OR',global_constraints:{...preset?.global_constraints},geometry_mode:'point',
     strategy:'full_scan',threshold_source:'engineering_rule',l2_high_release:{enabled:false,min_height:0.20}};
 }
 export function newZone(scene,zones,type,quantiles) {
