@@ -17,15 +17,21 @@ SafeTraj-SQL 用任务、位置和传感器读数查询已归档的机器人示�
    cd SafeTraj-SQL
    ```
 
-2. 将配套数据包 `safetraj-sql-demo-data-v3.zip` 放在 `run_demo.py` 旁边。
+2. 离线启动时，将配套数据包 `safetraj-sql-demo-data-v3.zip` 放在 `run_demo.py` 旁边。
    已收到压缩包可以直接使用，公开发布后也可以从仓库的 Releases 页面下载。
-   启动程序会自动解压。[发布页面](https://github.com/JSC114514/SafeTraj-SQL/releases)
+   启动程序会自动解压。[v3 发布页面](https://github.com/JSC114514/SafeTraj-SQL/releases/tag/demo-data-v3)
 
 3. 在 Python 3.10–3.12 环境中安装依赖并启动。
 
    ```sh
    python -m pip install -r requirements-demo.txt
    python run_demo.py --bundle safetraj-sql-demo-data-v3.zip --lang zh --open
+   ```
+
+   安装依赖后，也可以用下列命令下载已发布的 v3 数据包并直接启动。
+
+   ```sh
+   python run_demo.py --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v3/safetraj-sql-demo-data-v3.zip --lang zh --open
    ```
 
 首次运行会把数据安装到 `data/current/`，终端打印浏览器访问地址。

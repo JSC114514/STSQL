@@ -18,15 +18,21 @@ decision open even when the task succeeded.
    cd SafeTraj-SQL
    ```
 
-2. Place `safetraj-sql-demo-data-v3.zip` beside `run_demo.py`.
+2. For an offline launch, place `safetraj-sql-demo-data-v3.zip` beside `run_demo.py`.
    Use the supplied archive, or get it from the repository's release assets
-   when available. Leave the file zipped. [Releases](https://github.com/JSC114514/SafeTraj-SQL/releases)
+   when available. Leave the file zipped. [v3 release](https://github.com/JSC114514/SafeTraj-SQL/releases/tag/demo-data-v3)
 
 3. In a Python 3.10–3.12 environment, install the dependencies and launch.
 
    ```sh
    python -m pip install -r requirements-demo.txt
    python run_demo.py --bundle safetraj-sql-demo-data-v3.zip --lang en --open
+   ```
+
+   After installing the dependencies, you can also download the published v3 bundle and launch in one command.
+
+   ```sh
+   python run_demo.py --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v3/safetraj-sql-demo-data-v3.zip --lang en --open
    ```
 
 The first launch installs the archive into `data/current/`.
