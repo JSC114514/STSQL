@@ -17,7 +17,7 @@ SafeTraj-SQL 用任务、位置和传感器读数查询已归档的机器人示�
    cd SafeTraj-SQL
    ```
 
-2. 将配套数据包 `safetraj-sql-demo-data-v2.zip` 放在 `run_demo.py` 旁边。
+2. 将配套数据包 `safetraj-sql-demo-data-v3.zip` 放在 `run_demo.py` 旁边。
    已收到压缩包可以直接使用，公开发布后也可以从仓库的 Releases 页面下载。
    启动程序会自动解压。[发布页面](https://github.com/JSC114514/SafeTraj-SQL/releases)
 
@@ -25,23 +25,26 @@ SafeTraj-SQL 用任务、位置和传感器读数查询已归档的机器人示�
 
    ```sh
    python -m pip install -r requirements-demo.txt
-   python run_demo.py --bundle safetraj-sql-demo-data-v2.zip --lang zh --open
+   python run_demo.py --bundle safetraj-sql-demo-data-v3.zip --lang zh --open
    ```
 
 首次运行会把数据安装到 `data/current/`，终端打印浏览器访问地址。
 默认地址是 `http://127.0.0.1:8000`，端口被占用时可加 `--port 8010`。
 以后执行 `python run_demo.py --lang zh --open` 即可。按 `Ctrl+C` 关闭服务。
-要与旧数据并存，可在安装和以后启动时都加 `--data-dir data-v2`。
+要与旧数据并存，可在安装和以后启动时都加 `--data-dir data-v3`。
 仓库的 `frontend/dist/` 自带编译好的界面，本地回放只需 Python 和支持 WebGL 的浏览器。
 
 ## 两套数据各能看到什么
 
-- **LIBERO 仿真示范**有 40 个任务、1,693 条轨迹。
+两套归档覆盖 52 个任务、3,497 条实录示范、611,653 个采样步，配有 358 段双视角视频。
+
+- **LIBERO 仿真示范**有 40 个任务、1,693 条轨迹、273,465 个采样步。
   所有轨迹都可查询数值，322 条带有 20 fps 的前视与腕部视频。
   酒瓶上架任务的 36 条均有视频。三维桌面显示参考初态，
   物体的实际运动以录像为依据。这批归档缺少接触力通道。
-- **FMB 真机装配**收录 Franka 将物体 3 装入板 1 的 36 条记录，
-  共 6,219 个采样步，每条都配有 10 fps 的侧视和腕部录像。
+- **FMB 真机装配**收录 12 个任务、1,804 条 Franka 示范、338,188 个采样步。
+  板 1／物体 3 的主演示包含 36 段侧视与腕部录像，共 6,219 步。
+  同一任务其余 114 条可在独立的数值查询范围中查看。全部记录支持 10 fps 关节与力觉回放。
   曲线以牛顿为单位，显示归档中末端外力估计向量的模长。
   七个实录关节角驱动机械臂模型，光点显示实测末端位置。
   网格以机械臂基座为基准，桌面实高未标定。

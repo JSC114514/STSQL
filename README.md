@@ -18,7 +18,7 @@ decision open even when the task succeeded.
    cd SafeTraj-SQL
    ```
 
-2. Place `safetraj-sql-demo-data-v2.zip` beside `run_demo.py`.
+2. Place `safetraj-sql-demo-data-v3.zip` beside `run_demo.py`.
    Use the supplied archive, or get it from the repository's release assets
    when available. Leave the file zipped. [Releases](https://github.com/JSC114514/SafeTraj-SQL/releases)
 
@@ -26,27 +26,32 @@ decision open even when the task succeeded.
 
    ```sh
    python -m pip install -r requirements-demo.txt
-   python run_demo.py --bundle safetraj-sql-demo-data-v2.zip --lang en --open
+   python run_demo.py --bundle safetraj-sql-demo-data-v3.zip --lang en --open
    ```
 
 The first launch installs the archive into `data/current/`.
 The server prints its local address, normally `http://127.0.0.1:8000`.
 Later, run `python run_demo.py --lang en --open`. Use `Ctrl+C` to stop it.
-For a second installation alongside older data, append `--data-dir data-v2`
+For a second installation alongside older data, append `--data-dir data-v3`
 to the installation command and to subsequent launches.
 The server uses the bundled interface in `frontend/dist/`.
 Python and a WebGL-capable browser are sufficient for playback.
 
 ## What is in the catalog?
 
-- **LIBERO** contains 1,693 demonstrations across 40 simulated tasks.
+The two archives cover 52 tasks, 3,497 recorded demonstrations, 611,653 steps
+and 358 dual-view videos.
+
+- **LIBERO** contains 1,693 demonstrations and 273,465 steps across 40 simulated tasks.
   All trajectories have numeric observations. The archive provides 322
   dual-view videos at 20 fps, including all 36 wine-bottle demonstrations.
   The 3D tabletop depicts the reference initial state. The camera views
   show object motion. This archive has no force channel.
-- **FMB** contains 36 real Franka recordings of inserting object 3 on board 1,
-  with 6,219 samples and 36 side/wrist videos at 10 fps. The force trace
-  is the norm of the recorded external-force estimate, in newtons.
+- **FMB** contains 1,804 real Franka demonstrations and 338,188 steps across
+  12 assembly tasks. The guided board 1, object 3 example has 36 side/wrist
+  videos and 6,219 steps. Its other 114 demonstrations have a separate numeric
+  selection. All recordings support 10 fps joint and force playback. The force
+  trace is the norm of the recorded external-force estimate, in newtons.
   Joint angles animate the arm in its base frame. The marker follows
   the recorded end effector. The grid provides a metric reference.
 - Source adapters in `safetraj/adapters/` map each dataset to task,

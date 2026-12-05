@@ -75,6 +75,10 @@ function WorkArea({scene,layout,rule,zones,selectedZone,mode,onModeChange,onPrev
   </main>;
 }
 
+function isFmbWitnessTask(scene) {
+  return scene.dataset_id==='fmb' && scene.suite==='board_1' && scene.task_id==='object-3-assembly';
+}
+
 function TaskSession({catalog,initialScene,collection}) {
   const t=useText();
   const [scene,setScene]=useState(initialScene);
@@ -177,7 +181,7 @@ function TaskSession({catalog,initialScene,collection}) {
     setDrawer('');setModal('');setError('');
   }
   function showStage(nextStage){
-    const target=nextStage===2?catalog.fmb?.scenes.find(s=>s.suite==='board_1' && s.task_id==='object-3-assembly'):
+    const target=nextStage===2?catalog.fmb?.scenes.find(isFmbWitnessTask):
       catalog.libero?.scenes.find(s=>s.suite==='goal' && s.task_id.startsWith('37a511c6'));
     go(target,nextStage);
   }
@@ -215,7 +219,7 @@ function TaskSession({catalog,initialScene,collection}) {
         <ResultsConsole result={res} ready={result.ready} tab={tab} onTab={t=>chooseFilter(t,videoOnly)}
           videoOnly={videoOnly} onFilter={(_,v)=>chooseFilter(tab,v)}
           rows={rows} selectedId={id} onSelect={setId} decisions={decisions} l2Ids={l2Ids}
-          onWitness={scene.dataset_id==='fmb' && scene.task_id==='object-3-assembly'?chooseWitness:null}/>
+          onWitness={isFmbWitnessTask(scene)?chooseWitness:null}/>
       </aside>
       <WorkArea scene={scene} layout={layout} rule={rule} zones={displayed} selectedZone={selectedZone}
         mode={mode} onModeChange={setMode} onPreview={previewBox} onCommit={commitBox} selected={selected} query={res}

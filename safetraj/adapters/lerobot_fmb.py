@@ -6,6 +6,31 @@ from .base import DatasetMetadata, NormalizedDataset, sql_text
 from ..release_io import sha256_file
 
 
+def normalized_fmb_frames(conn, numeric_relation):
+    """从真实数值分片读取已登记 episode 的采样行。切片与全量复用同一套单位和差分。"""
+    conn.execute(f"""CREATE TEMP VIEW fmb_raw AS SELECT k.episode_id,k.suite,k.task_id,
+        f.frame_index::INTEGER AS step,f."observation.state.ee_pose"[1]::DOUBLE ee_x,
+        f."observation.state.ee_pose"[2]::DOUBLE ee_y,f."observation.state.ee_pose"[3]::DOUBLE ee_z,
+        f."observation.force"::DOUBLE[3] force_xyz,f."observation.torque"::DOUBLE[3] torque_xyz,
+        f."observation.state.joint_position"::DOUBLE[7] joint_angles,
+        f."observation.state.gripper"::DOUBLE gripper_state
+        FROM {numeric_relation} f JOIN fmb_keys k ON k.idx=f.episode_index""")
+    axes = "xyz"
+    prev = ",".join(f"lag(ee_{a}) OVER w AS prev_{a}" for a in axes)
+    # Explicit backward differences respect episode boundaries and NULL propagation.
+    delta = ",".join(f"ee_{a}-prev_{a} AS d{a}" for a in axes)
+    j3 = ",".join(f"d{a}-2*lag(d{a}) OVER w+lag(d{a},2) OVER w AS j{a}" for a in axes)
+    window = " WINDOW w AS (PARTITION BY episode_id ORDER BY step)"
+    force = "sqrt(" + "+".join(f"power(force_xyz[{j}],2)" for j in range(1,4)) + ")"
+    return f"""WITH p AS (SELECT *,{prev} FROM fmb_raw {window}),
+        d AS (SELECT *,{delta} FROM p), j AS (SELECT *,{j3} FROM d {window})
+        SELECT suite,task_id,episode_id,step,ee_x,ee_y,ee_z,prev_x,prev_y,prev_z,
+        sqrt(dx*dx+dy*dy+dz*dz) step_disp,sqrt(jx*jx+jy*jy+jz*jz) jerk_step,
+        NULL::DOUBLE finger_l,NULL::DOUBLE finger_r,NULL::DOUBLE gripper_width,
+        1-gripper_state AS gripper_open,gripper_state,
+        CASE WHEN isfinite({force}) THEN {force} END contact_force,force_xyz,torque_xyz,joint_angles FROM j"""
+
+
 class FmbAdapter:
     def __init__(self, source):
         self.source = source
@@ -41,27 +66,7 @@ class FmbAdapter:
             keys.append((index,key,f"{m['repo']}@{m['revision']}#episode={index}",suite,task,prompt,
                          e["n_frames"],True,e["media"]["path"],clock))
         conn.executemany("INSERT INTO fmb_keys VALUES (?,?,?,?,?,?,?,?,?,?)",keys)
-        conn.execute(f"""CREATE TEMP VIEW fmb_raw AS SELECT k.episode_id,k.suite,k.task_id,
-            f.frame_index::INTEGER AS step,f."observation.state.ee_pose"[1]::DOUBLE ee_x,
-            f."observation.state.ee_pose"[2]::DOUBLE ee_y,f."observation.state.ee_pose"[3]::DOUBLE ee_z,
-            f."observation.force"::DOUBLE[3] force_xyz,f."observation.torque"::DOUBLE[3] torque_xyz,
-            f."observation.state.joint_position"::DOUBLE[7] joint_angles,
-            f."observation.state.gripper"::DOUBLE gripper_state
-            FROM read_parquet({sql_text(numeric)}) f JOIN fmb_keys k ON k.idx=f.episode_index""")
-        axes = "xyz"
-        prev = ",".join(f"lag(ee_{a}) OVER w AS prev_{a}" for a in axes)
-        # Explicit backward differences respect episode boundaries and NULL propagation.
-        delta = ",".join(f"ee_{a}-prev_{a} AS d{a}" for a in axes)
-        j3 = ",".join(f"d{a}-2*lag(d{a}) OVER w+lag(d{a},2) OVER w AS j{a}" for a in axes)
-        window = " WINDOW w AS (PARTITION BY episode_id ORDER BY step)"
-        force = "sqrt(" + "+".join(f"power(force_xyz[{j}],2)" for j in range(1,4)) + ")"
-        frames = f"""WITH p AS (SELECT *,{prev} FROM fmb_raw {window}),
-            d AS (SELECT *,{delta} FROM p), j AS (SELECT *,{j3} FROM d {window})
-            SELECT suite,task_id,episode_id,step,ee_x,ee_y,ee_z,prev_x,prev_y,prev_z,
-            sqrt(dx*dx+dy*dy+dz*dz) step_disp,sqrt(jx*jx+jy*jy+jz*jz) jerk_step,
-            NULL::DOUBLE finger_l,NULL::DOUBLE finger_r,NULL::DOUBLE gripper_width,
-            1-gripper_state AS gripper_open,gripper_state,
-            CASE WHEN isfinite({force}) THEN {force} END contact_force,force_xyz,torque_xyz,joint_angles FROM j"""
+        frames = normalized_fmb_frames(conn, f"read_parquet({sql_text(numeric)})")
         bounds = []
         for axis in axes:
             bounds.extend(conn.execute(f"SELECT quantile_cont(ee_{axis},[.25,.75]) FROM fmb_raw").fetchone()[0])
