@@ -85,7 +85,7 @@ The six archive configurations are Box, Force, OR and AND in point mode, plus OR
 | FMB archive | 1,804 | 63.9 | 65.8 | 60.8 | 62.6 |
 | Joint archive | 3,497 | 109.9 | 114.0 | 102.9 | 106.1 |
 
-Before rounding, the default Full Scan p95 was 39.178 ms for LIBERO and 36.703 ms for FMB. These are the measurements behind the README bounds of <39.2 ms and <46.1 ms. Full scan had the lower p95 on both 36-episode task queries and remains the default. Summary pruning had the lower p95 on the two batch queries, including **106.1 ms** over all 3,497 episodes (611,653 steps).
+Before rounding, the default Full Scan p95 was 39.178 ms for LIBERO and 36.703 ms for FMB. The README reports these two 36-episode workloads to one decimal place. Full scan had the lower p95 on both 36-episode task queries and remains the default. Summary pruning had the lower p95 on the two batch queries, including **106.1 ms** over all 3,497 episodes (611,653 steps).
 
 **10,000-episode stress catalog.** This separate LIBERO workload contains 1,693 recorded trajectories and 8,307 derived variants, totaling 1,615,438 steps. Building the trajectory summary took 3.51 s and added 1,310,720 bytes (1.31 MB) to the catalog. The single-box point benchmark targets 20% hit selectivity. The separate two-box segment benchmark uses the first two wine-task boxes across the stress catalog. Each comparison below used one thread and the same inputs and output for both paths.
 

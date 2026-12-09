@@ -6,9 +6,11 @@
 ![DuckDB 1.4.3](https://img.shields.io/badge/DuckDB-1.4.3-444444)
 [![MIT License](https://img.shields.io/badge/License-MIT-26734D)](LICENSE)
 
-SafeTraj-SQL is the repository for STSQL, a relational system for auditing recorded robot demonstrations.
-STSQL queries spatial and force conditions at the same time step, then classifies each episode as Review (H), Unknown (U), or Pass (S).
-Reviewers can inspect the synchronized evidence, override a verdict, and export a manifest that references the original recording.
+**Abstract.** Reliable embodied agents require clean training trajectories, yet existing archives mostly provide coarse task-success labels and inconsistent physical sensors.
+We demonstrate STSQL, a DuckDB-backed relational system combining format adapters, a capability catalog, an end-to-end Strong Kleene three-valued query engine, and a review workbench.
+We evaluate STSQL on 3,497 episodes and 611,653 steps from real-robot FMB recordings and simulated LIBERO demonstrations.
+On LIBERO, the box-or-force rule confirms 879 of 1,693 episodes as hits from position alone, recovering 51.9% of the archive relative to blanket rejection.
+Code and reproducible demo data: <https://github.com/JSC114514/SafeTraj-SQL>.
 
 ## Demo Video
 
@@ -104,10 +106,11 @@ The last two columns use all episodes in the named archive as the denominator.
 | LIBERO · Box AND Force | 1,693 | 0 / 879 / 814 | 879 (51.9%) | 814 passes (48.1%) |
 | LIBERO · Box OR Force | 1,693 | 879 / 814 / 0 | 814 (48.1%) | 879 hits (51.9%) |
 
+Separate episode-level box and force checks flag 1,149 FMB episodes. Requiring both conditions at the same recorded step flags 275.
 On FMB, 1,393 of 338,188 steps met both conditions, a **99.6% reduction** in candidate review frames.
 
 - **Exactness & Alignment.** All 410 configurations matched across Full Scan, Summary Pruning and independent scalar verification, with zero symmetric difference. Maximum 3D scene alignment error was 0.08 mm.
-- **Latency & Million-Step Scaling.** Default single-task Full Scan p95 was <39.2 ms on LIBERO and <46.1 ms on FMB. Pruned batch p95 was 106.1 ms over all 3,497 episodes. On a separate 10,000-episode, 1.62M-step workload, an in-database SEMI JOIN reduced median latency by 88.9% (675.9 → 75.3 ms).
+- **Latency & Million-Step Scaling.** Full Scan SQL execution and fetch took 39.2 ms at p95 on the 36-episode LIBERO wine-bottle task and 36.7 ms on the 36-episode FMB assembly task. Pruned batch p95 was 106.1 ms over all 3,497 episodes. On a separate 10,000-episode, 1.62M-step workload, an in-database SEMI JOIN reduced median latency by 88.9% (675.9 → 75.3 ms).
 - **Zero-Copy Curation.** JSON manifests occupied 28–131 kB, over 99.99% smaller than the 10.2 GB of referenced source shards, while preserving rule hashes, verdicts and human overrides.
 
 Full experimental methodology, per-rule breakdowns, and scaling benchmarks are documented in [docs/evaluation.md](docs/evaluation.md).
