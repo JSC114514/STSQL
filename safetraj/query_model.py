@@ -170,7 +170,3 @@ class PolicyQuery(QueryInput):
 def snapshot_hash(snapshot: dict) -> str:
     payload = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-# Historical verification clients import this name.
-Stage1Query = PolicyQuery

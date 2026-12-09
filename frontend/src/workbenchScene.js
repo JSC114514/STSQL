@@ -46,7 +46,9 @@ export function createWorkbench(host, callbacks, {workstation = false} = {}) {
   canvas.setAttribute('aria-label','三维工作台，左键旋转、右键平移、滚轮缩放');
   canvas.tabIndex=0;
   host.appendChild(canvas);
-  const deviceRatio = Math.min(window.devicePixelRatio || 1, workstation ? 1 : 1.5);
+  // 高清录制只选择光栅采样率，沿用工作台默认相机、视场和场景坐标。
+  const nativeResolution = new URLSearchParams(window.location.search).get('renderScale') === 'native';
+  const deviceRatio = Math.min(window.devicePixelRatio || 1, nativeResolution ? 2 : workstation ? 1 : 1.5);
   const gl = renderer.getContext();
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const software = info && /swiftshader|llvmpipe|software rasterizer|microsoft basic render/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
@@ -54,9 +56,9 @@ export function createWorkbench(host, callbacks, {workstation = false} = {}) {
   let inPlayback=false;
   function setPlaying(playing) {
     inPlayback=playing;
-    arm?.setPlaying(playing);
+    arm?.setPlaying(playing && !nativeResolution);
     // 软光栅仅在播放中降低 3D 前景采样率，视频、标签、曲线与暂停后的画面仍以原分辨率显示。
-    const ratio = playing && software ? Math.min(deviceRatio, .42) : deviceRatio;
+    const ratio = playing && software && !nativeResolution ? Math.min(deviceRatio, .42) : deviceRatio;
     if (renderer.getPixelRatio() === ratio) return;
     renderer.setPixelRatio(ratio);
     invalidate();

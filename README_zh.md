@@ -1,102 +1,112 @@
-# SafeTraj-SQL
+# STSQL: Safety Auditing for an Embodied Trajectory Database
 
-[English](README.md) | **中文**
+[English](README.md) · **简体中文**
 
-SafeTraj-SQL 用任务、位置和传感器读数查询已归档的机器人示范。
-例如，在装配区域画一个框，设置合外力阈值，就能回看两项条件同时成立的视频帧。
-任务完成后，记录中仍可能缺少判断一个条款所需的信号，工作台会标出这些待定轨迹。
+![Python 3.10–3.12](https://img.shields.io/badge/Python-3.10%E2%80%933.12-3776AB)
+![DuckDB 1.4.3](https://img.shields.io/badge/DuckDB-1.4.3-444444)
+[![MIT License](https://img.shields.io/badge/License-MIT-26734D)](LICENSE)
 
-![末端轨迹、双视角实录与采样步证据联动的工作台](assets/workbench.png)
+SafeTraj-SQL 是论文系统 STSQL 的代码仓库。STSQL 在 DuckDB 中查询机器人示范，检查末端位置与受力是否在同一采样步触发规则，并将整条轨迹判为送审 H、待定 U 或通过 S。审核者可以回看同步证据、覆判机器结果，并导出引用原始记录的 JSON 清单。
 
-## 本地启动
+## 演示视频
 
-1. 克隆仓库并进入项目目录。
+4 分 41 秒的演示依次展示真机装配与仿真档案缺力的案例。两版使用相同的英文旁白，分别配中英双语字幕和无字幕画面。[GitHub Releases · 离线演示数据](https://github.com/JSC114514/SafeTraj-SQL/releases/tag/demo-data-v3)
 
-   ```sh
-   git clone https://github.com/JSC114514/SafeTraj-SQL.git
-   cd SafeTraj-SQL
-   ```
+<!-- 发布视频后，将下列直链中的 VIDEO_TAG 换为实际标签并显示链接：
+     https://github.com/JSC114514/SafeTraj-SQL/releases/download/VIDEO_TAG/STSQL-demo-v8.6-no-subs.mp4 。将 STSQL-demo-v8.6-preview-720p.mp4 拖到 GitHub Markdown 编辑器的下一行即可嵌入播放器。 -->
 
-2. 离线启动时，将配套数据包 `safetraj-sql-demo-data-v3.zip` 放在 `run_demo.py` 旁边。
-   已收到压缩包可以直接使用，公开发布后也可以从仓库的 Releases 页面下载。
-   启动程序会自动解压。[v3 发布页面](https://github.com/JSC114514/SafeTraj-SQL/releases/tag/demo-data-v3)
+## 系统架构
 
-3. 在 Python 3.10–3.12 环境中安装依赖并启动。
+![STSQL 的存储与能力目录、三值查询引擎和交互工作台](assets/architecture.png)
 
-   ```sh
-   python -m pip install -r requirements-demo.txt
-   python run_demo.py --bundle safetraj-sql-demo-data-v3.zip --lang zh --open
-   ```
+| 模块 | 职责与源码 |
+|---|---|
+| 数据接入 | 将 RLDS 和 LeRobot 示范整理为轨迹与采样步。[适配器](safetraj/adapters/) |
+| 存储与能力目录 | 解析任务范围，登记每套档案实际记录的传感器。[数据目录](safetraj/catalog.py) |
+| 三值查询引擎 | 在同一步组合谓词，再将逐步证据汇总为轨迹判定。[规则引擎](safetraj/rule_engine.py) |
+| 审核与导出 | 同步展示传感器和视频，记录覆判并导出绑定规则版本的清单。[工作台](frontend/src/) · [清洗清单](safetraj/curation.py) |
 
-   安装依赖后，也可以用下列命令下载已发布的 v3 数据包并直接启动。
+## 工作台预览
 
-   ```sh
-   python run_demo.py --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v3/safetraj-sql-demo-data-v3.zip --lang zh --open
-   ```
+| FMB 真机力觉 | LIBERO 缺力审核 |
+|:---:|:---:|
+| [![七轴 Franka、双视角视频与力曲线](assets/workbench_fmb.png)](assets/workbench_fmb.png) | [![含基线对比和 KEEP、OVR 徽标的酒瓶上架轨迹](assets/workbench_libero.png)](assets/workbench_libero.png) |
+| 轨迹 `000034` 在第 170 步的框内实测力为 24.1 N。 | 审核者选择保留 `01/21` 后，原机器判定仍为 H。 |
 
-首次运行会把数据安装到 `data/current/`，终端打印浏览器访问地址。
-默认地址是 `http://127.0.0.1:8000`，端口被占用时可加 `--port 8010`。
-以后执行 `python run_demo.py --lang zh --open` 即可。按 `Ctrl+C` 关闭服务。
-要与旧数据并存，可在安装和以后启动时都加 `--data-dir data-v3`。
-仓库的 `frontend/dist/` 自带编译好的界面，本地回放只需 Python 和支持 WebGL 的浏览器。
+## 快速启动
 
-## 两套数据各能看到什么
+使用 Python 3.10–3.12 和支持 WebGL 的浏览器。启动脚本会创建虚拟环境并安装 Python 依赖。仓库已内置编译好的 `frontend/dist/`。
 
-两套归档覆盖 52 个任务、3,497 条实录示范、611,653 个采样步，配有 358 段双视角视频。
+```sh
+git clone https://github.com/JSC114514/SafeTraj-SQL.git
+cd SafeTraj-SQL
+```
 
-- **LIBERO 仿真示范**有 40 个任务、1,693 条轨迹、273,465 个采样步。
-  所有轨迹都可查询数值，322 条带有 20 fps 的前视与腕部视频。
-  酒瓶上架任务的 36 条均有视频。三维桌面显示参考初态，
-  物体的实际运动以录像为依据。这批归档缺少接触力通道。
-- **FMB 真机装配**收录 12 个任务、1,804 条 Franka 示范、338,188 个采样步。
-  板 1／物体 3 的主演示包含 36 段侧视与腕部录像，共 6,219 步。
-  同一任务其余 114 条可在独立的数值查询范围中查看。全部记录支持 10 fps 关节与力觉回放。
-  曲线以牛顿为单位，显示归档中末端外力估计向量的模长。
-  七个实录关节角驱动机械臂模型，光点显示实测末端位置。
-  网格以机械臂基座为基准，桌面实高未标定。
-- 两种来源通过 `safetraj/adapters/` 映射到 DuckDB 的任务、轨迹与采样步。
-  适配器保留来源编号、帧率、坐标单位，同时登记每种数据具备的观测通道。
+**Linux 或 macOS**，一行下载数据并打开工作台。
 
-## 顶栏四幕演示
+```sh
+./start.sh --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v3/safetraj-sql-demo-data-v3.zip --open
+```
 
-横幅按机器规则显示送审 H、待定 U 和通过 S。
-四幕均使用采样点判定。AND 要求各条款在同一个采样步成立。
+**Windows PowerShell**，在同一工程目录运行。
 
-1. **过程证据 (LIBERO)**。酒瓶任务有 17 条进入禁区，另 19 条通过。
-   编号 `01 / 21` 表示第 1 个分片的第 21 条记录。
-   点击 128–131 步区间，可同时观察轨迹与原始视频画面。
-2. **真机力觉 AND (FMB)**。区域内合外力严格大于 15 N 才送审。
-   11 条在框内超限，23 条进框但在框内未超限，另 2 条全程绕开。
-   `000034` 的框内峰值为 24.1 N，出现在第 170 步。
-   点击 `000025` 可查看框内峰值为 5.9 N 的通过样本。
-3. **缺测 OR (LIBERO)**。进框足以确定 17 条送审。
-   其余 19 条仍需力觉才能定论，进入待定队列。
-4. **缺测 AND (LIBERO)**。全程绕开足以确定 19 条通过。
-   其余 17 条进入禁区的轨迹缺少力觉，保留为待定。
+```powershell
+.\start.ps1 --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v3/safetraj-sql-demo-data-v3.zip --open
+```
 
-## 人工复核与导出
+**离线 ZIP**，断网前安装好依赖，将未解压的数据包放在 `run_demo.py` 旁，然后使用已准备好的 Python 环境。
 
-点击命中区间或运动曲线，视频、机械臂与曲线游标会一起跳到对应步号。
-力觉视图用淡色背景标出框内采样步，红点表示同帧命中。
-点击「框内峰值」可直接定位，再逐帧前后查看接近阈值的过程。
-修改阈值后，按回车或移开焦点即可重算。
+```sh
+python -m pip install -r requirements-demo.txt
+python run_demo.py --bundle safetraj-sql-demo-data-v3.zip --open
+```
 
-点击「保留」或「排除」会记录人工决策。
-人工更改机器判定时，列表在决定旁加上「覆判」标记。
-「导出清单」生成 JSON，逐条保留数据来源、规则、证据区间与人工决定。
-视频仍位于本机的数据目录中。
+默认地址是 [http://127.0.0.1:8000](http://127.0.0.1:8000)，界面默认使用英文。加 `--lang zh` 可切换中文，`--port 8010` 可修改端口。数据安装到 `data/current/` 后，在同一环境运行 `python run_demo.py --open` 即可再次打开。
 
-## 代码与数据来源
+## 演示路径与数据规模
 
-后端在 `safetraj/`，前端源代码在 `frontend/src/`。
-工作台代码采用 MIT 许可证。采集方法和数据分发条款见各数据项目的说明。
-[许可证](LICENSE) · [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) · [OpenVLA 数据准备](https://github.com/openvla/openvla/blob/main/experiments/robot/libero/regenerate_libero_dataset.py) · [FMB 数据](https://huggingface.co/datasets/robot-lev/fmb_multi)
+**1. FMB 真机装配。** 选择 **Real Force AND (FMB)**，在装配板 1、物体 3 上查询同一步进框且受力超过 15 N 的轨迹。`000034` 在第 170 步达到 24.1 N，`000025` 的框内峰值为 5.9 N，因此通过。将阈值提高到 25 N，11 条命中降至 0，再恢复 15 N。打开 **SQL Inspector** 对照全扫与摘要剪枝得到的证据区间。
 
-## 引用
+**2. LIBERO 缺力审核。** 在酒瓶上架任务选择 **Missing AND (LIBERO)**。`01/21` 在第 128–131 步进框，缺力使结果待定 U。`00/01` 全程框外，直接通过 S。只把 AND 切为 OR，已观测到的越界就使 `01/21` 成为 H。在这 36 条轨迹中，相对 Reject-All 挽回 17 条确认命中，相对 SQL WHERE 补集拦下 19 条待定轨迹。核对双摄后点击 **Keep**，**KEEP / OVR** 与原机器判定一并留存，可随清单导出。
+
+全库共 **52 个任务、3,497 条轨迹、611,653 个采样步和 358 段双视角视频**。
+LIBERO 包含 40 个任务、1,693 条轨迹、322 段视频。FMB 包含 12 个物理任务、1,804 条轨迹、36 段视频。
+
+## 核心结果
+
+Box 为各任务的第一个闭区间禁区框，Force 表示合外力严格大于 15 N。E 是该规则覆盖的轨迹总数，H / U / S 分别为送审、待定、通过。最后两列的百分比都以该行 E 为分母。
+
+| 全库规则 | E | H / U / S | 拦截 WHERE 漏放 | 相对 Reject-All 挽回 |
+|---|---:|---:|---:|---:|
+| FMB · Box AND Force | 1,804 | 275 / 0 / 1,529 | 0（0.0%） | 0（0.0%） |
+| LIBERO · Box AND Force | 1,693 | 0 / 879 / 814 | 879（51.9%） | 814 条通过（48.1%） |
+| LIBERO · Box OR Force | 1,693 | 879 / 814 / 0 | 814（48.1%） | 879 条命中（51.9%） |
+
+FMB 的 338,188 个采样步中有 1,393 步同时满足两个条件，候选复核帧减少 **99.6%**。
+
+- **精确性与对齐。** 全扫、摘要剪枝和独立标量核验在 410/410 组配置上双向差集为零。三维场景对齐的最大误差为 0.08 mm。
+- **延迟与百万步扩展。** 默认全扫的单任务 p95 在 LIBERO 低于 39.2 ms，在 FMB 低于 46.1 ms。摘要剪枝批审全库 3,497 条轨迹的 p95 为 106.1 ms。在单独的万条轨迹、约 162 万步负载上，库内 SEMI JOIN 将中位延迟降低 88.9%（675.9 → 75.3 ms）。
+- **零拷贝清洗。** 导出的 JSON 清单占 28–131 kB，比复制 10.2 GB 原始分片节省超过 99.99%，同时保留规则哈希、机器判定和人工覆判。
+
+完整方法、逐规则结果、扩展性实验及复现命令见 [docs/evaluation.md](docs/evaluation.md)。
+
+## 仓库结构、许可与引用
+
+| 路径 | 内容 |
+|---|---|
+| `safetraj/` | 数据适配器、嵌入式查询、API 与审核台账 |
+| `frontend/src/`、`frontend/dist/` | React 工作台及预构建界面 |
+| `scripts/evaluation/` | 全库复核、固定禁区坐标和 CPU 基准 |
+| `assets/`、`docs/` | 架构图、工作台实拍与技术评估 |
+| `start.sh`、`start.ps1`、`run_demo.py` | 启动器与离线数据包安装工具 |
+
+代码采用 [MIT License](LICENSE)。数据来源项目说明了采集、整理方式及各自的使用条款。[LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) · [OpenVLA 的 LIBERO 数据整理](https://github.com/openvla/openvla/blob/main/experiments/robot/libero/regenerate_libero_dataset.py) · [FMB 数据](https://huggingface.co/datasets/robot-lev/fmb_multi)
 
 ```bibtex
-@misc{safetrajsql,
-  title = {{SafeTraj-SQL}},
-  url   = {https://github.com/JSC114514/SafeTraj-SQL}
+@misc{stsql2026,
+  author = {Cai, Jiasheng and Li, Xidong and Fan, Jiluan and Pang, Shuchao},
+  title  = {{STSQL}: Safety Auditing for an Embodied Trajectory Database},
+  year   = {2026},
+  url    = {https://github.com/JSC114514/SafeTraj-SQL}
 }
 ```

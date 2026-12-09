@@ -80,7 +80,7 @@ function manifestPreview(data,id,lang){
       is_override:row.is_override,rule_version_hash:row.rule_version_hash,
       clause_results:(row.clause_results||[]).map(c=>({clause_id:c.clause_id,status:c.status,missing_signals:c.missing_signals,
         hit_intervals:(c.hit_intervals||[]).map(({start_step,end_step})=>({start_step,end_step}))}))}:{}),
-    naive_baseline_summary:data.naive_baseline_summary,p2_recovery:data.p2_recovery,
+    naive_baseline_summary:data.naive_baseline_summary,baseline_comparison:data.baseline_comparison,
   };
   const lines=Object.entries(sample).map(([key,value])=>{
     const encoded=key==='clause_results'

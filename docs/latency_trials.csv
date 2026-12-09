@@ -1,0 +1,321 @@
+workload,plan,trial,ms
+FMB batch,full_scan,1,64.49500471353531
+FMB batch,full_scan,2,63.665494322776794
+FMB batch,full_scan,3,63.950300216674805
+FMB batch,full_scan,4,63.35512548685074
+FMB batch,full_scan,5,62.924863770604134
+FMB batch,full_scan,6,64.80271555483341
+FMB batch,full_scan,7,63.90096805989742
+FMB batch,full_scan,8,63.514480367302895
+FMB batch,full_scan,9,62.44321167469025
+FMB batch,full_scan,10,64.72764350473881
+FMB batch,full_scan,11,64.01652283966541
+FMB batch,full_scan,12,63.94379958510399
+FMB batch,full_scan,13,61.75675243139267
+FMB batch,full_scan,14,63.08952160179615
+FMB batch,full_scan,15,63.18291090428829
+FMB batch,full_scan,16,62.50348314642906
+FMB batch,full_scan,17,64.93053399026394
+FMB batch,full_scan,18,63.744984567165375
+FMB batch,full_scan,19,63.95882926881313
+FMB batch,full_scan,20,63.278019428253174
+FMB batch,full_scan,21,64.71023708581924
+FMB batch,full_scan,22,64.38366137444973
+FMB batch,full_scan,23,65.44922664761543
+FMB batch,full_scan,24,65.8009797334671
+FMB batch,full_scan,25,64.27403166890144
+FMB batch,full_scan,26,65.15737809240818
+FMB batch,full_scan,27,63.044361770153046
+FMB batch,full_scan,28,62.75547295808792
+FMB batch,full_scan,29,62.79505789279938
+FMB batch,full_scan,30,66.13560020923615
+FMB batch,summary_pruned,1,61.5952592343092
+FMB batch,summary_pruned,2,61.96362152695656
+FMB batch,summary_pruned,3,60.82700937986374
+FMB batch,summary_pruned,4,61.244361102581024
+FMB batch,summary_pruned,5,60.982754454016685
+FMB batch,summary_pruned,6,60.787372291088104
+FMB batch,summary_pruned,7,60.245053842663765
+FMB batch,summary_pruned,8,60.13712100684643
+FMB batch,summary_pruned,9,60.089536011219025
+FMB batch,summary_pruned,10,60.472311452031136
+FMB batch,summary_pruned,11,60.328081250190735
+FMB batch,summary_pruned,12,60.416748747229576
+FMB batch,summary_pruned,13,60.96142344176769
+FMB batch,summary_pruned,14,63.0763154476881
+FMB batch,summary_pruned,15,59.77057106792927
+FMB batch,summary_pruned,16,60.21973118185997
+FMB batch,summary_pruned,17,62.57735192775726
+FMB batch,summary_pruned,18,60.65754033625126
+FMB batch,summary_pruned,19,61.437007039785385
+FMB batch,summary_pruned,20,60.71979179978371
+FMB batch,summary_pruned,21,61.287639662623405
+FMB batch,summary_pruned,22,62.06895597279072
+FMB batch,summary_pruned,23,60.53674407303333
+FMB batch,summary_pruned,24,61.261359602212906
+FMB batch,summary_pruned,25,62.09119223058224
+FMB batch,summary_pruned,26,60.06474420428276
+FMB batch,summary_pruned,27,62.04010359942913
+FMB batch,summary_pruned,28,60.270098969340324
+FMB batch,summary_pruned,29,61.08460947871208
+FMB batch,summary_pruned,30,60.80259941518307
+FMB demo,full_scan,1,33.268194645643234
+FMB demo,full_scan,2,37.233324721455574
+FMB demo,full_scan,3,33.06417167186737
+FMB demo,full_scan,4,32.4490312486887
+FMB demo,full_scan,5,32.34059922397137
+FMB demo,full_scan,6,35.87503917515278
+FMB demo,full_scan,7,35.1466778665781
+FMB demo,full_scan,8,34.366123378276825
+FMB demo,full_scan,9,33.73515047132969
+FMB demo,full_scan,10,34.58568640053272
+FMB demo,full_scan,11,32.831091433763504
+FMB demo,full_scan,12,36.70315071940422
+FMB demo,full_scan,13,32.53054618835449
+FMB demo,full_scan,14,32.81586058437824
+FMB demo,full_scan,15,32.30420500040054
+FMB demo,full_scan,16,32.21289627254009
+FMB demo,full_scan,17,32.836925238370895
+FMB demo,full_scan,18,34.76829454302788
+FMB demo,full_scan,19,33.56518968939781
+FMB demo,full_scan,20,36.25762276351452
+FMB demo,full_scan,21,36.05742007493973
+FMB demo,full_scan,22,32.83342905342579
+FMB demo,full_scan,23,35.429010167717934
+FMB demo,full_scan,24,35.888999700546265
+FMB demo,full_scan,25,32.42665342986584
+FMB demo,full_scan,26,32.206324860453606
+FMB demo,full_scan,27,32.121891155838966
+FMB demo,full_scan,28,33.675141632556915
+FMB demo,full_scan,29,32.81637839972973
+FMB demo,full_scan,30,32.50127658247948
+FMB demo,summary_pruned,1,40.24339094758034
+FMB demo,summary_pruned,2,39.08788971602917
+FMB demo,summary_pruned,3,38.9909315854311
+FMB demo,summary_pruned,4,42.971570044755936
+FMB demo,summary_pruned,5,39.70312513411045
+FMB demo,summary_pruned,6,42.35498420894146
+FMB demo,summary_pruned,7,38.40574249625206
+FMB demo,summary_pruned,8,38.99724967777729
+FMB demo,summary_pruned,9,39.08466547727585
+FMB demo,summary_pruned,10,37.96825185418129
+FMB demo,summary_pruned,11,40.28135724365711
+FMB demo,summary_pruned,12,38.840143010020256
+FMB demo,summary_pruned,13,44.59299519658089
+FMB demo,summary_pruned,14,38.532258942723274
+FMB demo,summary_pruned,15,38.34778070449829
+FMB demo,summary_pruned,16,38.89052011072636
+FMB demo,summary_pruned,17,38.35397772490978
+FMB demo,summary_pruned,18,40.755726397037506
+FMB demo,summary_pruned,19,41.87159799039364
+FMB demo,summary_pruned,20,41.23760387301445
+FMB demo,summary_pruned,21,39.269112050533295
+FMB demo,summary_pruned,22,40.09607061743736
+FMB demo,summary_pruned,23,40.336454287171364
+FMB demo,summary_pruned,24,38.70448283851147
+FMB demo,summary_pruned,25,39.334412664175034
+FMB demo,summary_pruned,26,37.55672089755535
+FMB demo,summary_pruned,27,37.26736269891262
+FMB demo,summary_pruned,28,42.06191003322601
+FMB demo,summary_pruned,29,40.55606573820114
+FMB demo,summary_pruned,30,40.677523240447044
+LIBERO wine,full_scan,1,48.90628717839718
+LIBERO wine,full_scan,2,35.88150069117546
+LIBERO wine,full_scan,3,36.29283979535103
+LIBERO wine,full_scan,4,37.134287878870964
+LIBERO wine,full_scan,5,34.25794467329979
+LIBERO wine,full_scan,6,32.23255276679993
+LIBERO wine,full_scan,7,33.962517976760864
+LIBERO wine,full_scan,8,34.76366028189659
+LIBERO wine,full_scan,9,34.89396348595619
+LIBERO wine,full_scan,10,35.95830127596855
+LIBERO wine,full_scan,11,36.33151389658451
+LIBERO wine,full_scan,12,35.52771732211113
+LIBERO wine,full_scan,13,33.315593376755714
+LIBERO wine,full_scan,14,34.54664908349514
+LIBERO wine,full_scan,15,32.067179679870605
+LIBERO wine,full_scan,16,35.97105108201504
+LIBERO wine,full_scan,17,32.59035386145115
+LIBERO wine,full_scan,18,35.18268279731274
+LIBERO wine,full_scan,19,33.1773329526186
+LIBERO wine,full_scan,20,37.627311423420906
+LIBERO wine,full_scan,21,32.68370032310486
+LIBERO wine,full_scan,22,34.83210504055023
+LIBERO wine,full_scan,23,33.827804028987885
+LIBERO wine,full_scan,24,36.91275045275688
+LIBERO wine,full_scan,25,33.77150371670723
+LIBERO wine,full_scan,26,35.951098427176476
+LIBERO wine,full_scan,27,33.43132510781288
+LIBERO wine,full_scan,28,33.52172300219536
+LIBERO wine,full_scan,29,33.80671329796314
+LIBERO wine,full_scan,30,39.178166538476944
+LIBERO wine,summary_pruned,1,41.42385721206665
+LIBERO wine,summary_pruned,2,39.397913962602615
+LIBERO wine,summary_pruned,3,40.04202224314213
+LIBERO wine,summary_pruned,4,44.15230639278889
+LIBERO wine,summary_pruned,5,40.21943919360638
+LIBERO wine,summary_pruned,6,40.67797027528286
+LIBERO wine,summary_pruned,7,46.02519795298576
+LIBERO wine,summary_pruned,8,39.92307744920254
+LIBERO wine,summary_pruned,9,38.85413520038128
+LIBERO wine,summary_pruned,10,39.91685248911381
+LIBERO wine,summary_pruned,11,41.03787615895271
+LIBERO wine,summary_pruned,12,41.467465460300446
+LIBERO wine,summary_pruned,13,49.592236056923866
+LIBERO wine,summary_pruned,14,43.29649545252323
+LIBERO wine,summary_pruned,15,40.15647806227207
+LIBERO wine,summary_pruned,16,40.27685523033142
+LIBERO wine,summary_pruned,17,42.36913658678532
+LIBERO wine,summary_pruned,18,40.787748992443085
+LIBERO wine,summary_pruned,19,40.993159636855125
+LIBERO wine,summary_pruned,20,41.55665636062622
+LIBERO wine,summary_pruned,21,38.85878436267376
+LIBERO wine,summary_pruned,22,42.67382249236107
+LIBERO wine,summary_pruned,23,39.8595966398716
+LIBERO wine,summary_pruned,24,39.86000083386898
+LIBERO wine,summary_pruned,25,43.96899789571762
+LIBERO wine,summary_pruned,26,38.41039538383484
+LIBERO wine,summary_pruned,27,37.83644177019596
+LIBERO wine,summary_pruned,28,40.043722838163376
+LIBERO wine,summary_pruned,29,39.14753347635269
+LIBERO wine,summary_pruned,30,45.06248235702515
+joint archive batch,full_scan,1,111.42290011048317
+joint archive batch,full_scan,2,111.05257831513882
+joint archive batch,full_scan,3,110.16207002103329
+joint archive batch,full_scan,4,110.65142787992954
+joint archive batch,full_scan,5,109.18493196368217
+joint archive batch,full_scan,6,109.44599844515324
+joint archive batch,full_scan,7,111.39278300106525
+joint archive batch,full_scan,8,107.76680894196033
+joint archive batch,full_scan,9,111.27936840057373
+joint archive batch,full_scan,10,110.15949584543705
+joint archive batch,full_scan,11,109.29383523762226
+joint archive batch,full_scan,12,108.82268473505974
+joint archive batch,full_scan,13,114.70049805939198
+joint archive batch,full_scan,14,110.82645878195763
+joint archive batch,full_scan,15,108.66762697696686
+joint archive batch,full_scan,16,107.93214105069637
+joint archive batch,full_scan,17,112.57294192910194
+joint archive batch,full_scan,18,109.09711197018623
+joint archive batch,full_scan,19,112.02747374773026
+joint archive batch,full_scan,20,109.44143310189247
+joint archive batch,full_scan,21,111.5300040692091
+joint archive batch,full_scan,22,109.53375697135925
+joint archive batch,full_scan,23,107.93271102011204
+joint archive batch,full_scan,24,108.74054208397865
+joint archive batch,full_scan,25,108.835244551301
+joint archive batch,full_scan,26,109.55915786325932
+joint archive batch,full_scan,27,108.57365280389786
+joint archive batch,full_scan,28,113.97424899041653
+joint archive batch,full_scan,29,110.68469472229481
+joint archive batch,full_scan,30,111.53581365942955
+joint archive batch,summary_pruned,1,103.0876487493515
+joint archive batch,summary_pruned,2,102.92591340839863
+joint archive batch,summary_pruned,3,103.3262386918068
+joint archive batch,summary_pruned,4,103.91636751592159
+joint archive batch,summary_pruned,5,101.65421664714813
+joint archive batch,summary_pruned,6,103.84449362754822
+joint archive batch,summary_pruned,7,102.46051661670208
+joint archive batch,summary_pruned,8,102.59038023650646
+joint archive batch,summary_pruned,9,104.97082956135273
+joint archive batch,summary_pruned,10,100.80259665846825
+joint archive batch,summary_pruned,11,101.70608572661877
+joint archive batch,summary_pruned,12,101.79355554282665
+joint archive batch,summary_pruned,13,107.55200870335102
+joint archive batch,summary_pruned,14,102.95112431049347
+joint archive batch,summary_pruned,15,102.8307806700468
+joint archive batch,summary_pruned,16,102.92607173323631
+joint archive batch,summary_pruned,17,106.05821572244167
+joint archive batch,summary_pruned,18,102.55047678947449
+joint archive batch,summary_pruned,19,103.50383631885052
+joint archive batch,summary_pruned,20,102.08481177687645
+joint archive batch,summary_pruned,21,102.19824127852917
+joint archive batch,summary_pruned,22,105.60090653598309
+joint archive batch,summary_pruned,23,102.17738337814808
+joint archive batch,summary_pruned,24,103.88887114822865
+joint archive batch,summary_pruned,25,102.9285229742527
+joint archive batch,summary_pruned,26,100.74460506439209
+joint archive batch,summary_pruned,27,102.21964120864868
+joint archive batch,summary_pruned,28,102.23405249416828
+joint archive batch,summary_pruned,29,102.1492313593626
+joint archive batch,summary_pruned,30,104.9086656421423
+10k point,python_ids,1,677.280432
+10k point,summary_pruned,1,76.119296
+10k point,python_ids,2,680.83765
+10k point,summary_pruned,2,72.979944
+10k point,python_ids,3,671.161293
+10k point,summary_pruned,3,75.454464
+10k point,python_ids,4,667.230501
+10k point,summary_pruned,4,74.016911
+10k point,python_ids,5,668.048591
+10k point,summary_pruned,5,74.607845
+10k point,python_ids,6,671.657147
+10k point,summary_pruned,6,74.029047
+10k point,python_ids,7,685.433001
+10k point,summary_pruned,7,79.943174
+10k point,python_ids,8,686.640907
+10k point,summary_pruned,8,80.725381
+10k point,python_ids,9,688.98672
+10k point,summary_pruned,9,78.126495
+10k point,python_ids,10,674.43702
+10k point,summary_pruned,10,75.123359
+10k segment,full_scan,1,125.113294
+10k segment,summary_pruned,1,88.005421
+10k segment,full_scan,2,129.06977
+10k segment,summary_pruned,2,87.078118
+10k segment,summary_pruned,3,85.788036
+10k segment,full_scan,3,128.296518
+10k segment,full_scan,4,140.412099
+10k segment,summary_pruned,4,88.902001
+10k segment,summary_pruned,5,88.164467
+10k segment,full_scan,5,138.433944
+10k segment,full_scan,6,127.825229
+10k segment,summary_pruned,6,89.105428
+10k segment,summary_pruned,7,86.916001
+10k segment,full_scan,7,139.697649
+10k segment,full_scan,8,138.233279
+10k segment,summary_pruned,8,89.347391
+10k segment,summary_pruned,9,90.249877
+10k segment,full_scan,9,143.259259
+10k segment,full_scan,10,124.488977
+10k segment,summary_pruned,10,89.603862
+10k segment,full_scan,11,133.758476
+10k segment,summary_pruned,11,89.602807
+10k segment,summary_pruned,12,89.704893
+10k segment,full_scan,12,139.138019
+10k segment,full_scan,13,141.010241
+10k segment,summary_pruned,13,91.315564
+10k segment,summary_pruned,14,86.645804
+10k segment,full_scan,14,135.286855
+10k segment,full_scan,15,135.407579
+10k segment,summary_pruned,15,89.824162
+10k segment,summary_pruned,16,90.766097
+10k segment,full_scan,16,136.692146
+10k segment,full_scan,17,138.929765
+10k segment,summary_pruned,17,91.213021
+10k segment,full_scan,18,128.014412
+10k segment,summary_pruned,18,89.940655
+10k segment,full_scan,19,124.888658
+10k segment,summary_pruned,19,86.870375
+10k segment,summary_pruned,20,89.879817
+10k segment,full_scan,20,150.600381
+10k segment,summary_pruned,21,89.632947
+10k segment,full_scan,21,136.544864
+10k segment,summary_pruned,22,89.013657
+10k segment,full_scan,22,128.171237
+10k segment,full_scan,23,123.772042
+10k segment,summary_pruned,23,91.531534
+10k segment,summary_pruned,24,90.057579
+10k segment,full_scan,24,138.5832
+10k segment,full_scan,25,140.873522
+10k segment,summary_pruned,25,93.042347
+10k segment,full_scan,26,138.59015
+10k segment,summary_pruned,26,91.312701
+10k segment,summary_pruned,27,88.114194
+10k segment,full_scan,27,134.90434
+10k segment,full_scan,28,134.635999
+10k segment,summary_pruned,28,90.756858
+10k segment,full_scan,29,143.976577
+10k segment,summary_pruned,29,100.366628
+10k segment,full_scan,30,126.532651
+10k segment,summary_pruned,30,94.230611

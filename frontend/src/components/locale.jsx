@@ -1,8 +1,8 @@
 import React, {createContext, useContext, useEffect, useState} from 'react';
 import english from './en.json';
 
-const readLanguage = () => new URL(location.href).searchParams.get('lang') === 'en' ? 'en' : 'zh';
-const Locale = createContext('zh');
+const readLanguage = () => new URL(location.href).searchParams.get('lang') === 'zh' ? 'zh' : 'en';
+const Locale = createContext('en');
 const identity = value => value;
 const inEnglish = value => english[value] ?? value;
 

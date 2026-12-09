@@ -50,7 +50,7 @@ def prepare(bundle, url):
     if catalog != current / DATABASE:
         raise ValueError(f"To install a bundle, unset SAFETRAJ_DB and choose --data-dir. Configured database: {catalog}")
     if not bundle and not url:
-        raise ValueError("Data missing. Run python run_demo.py --bundle safetraj-sql-demo-data-v2.zip")
+        raise ValueError("Data missing. Run python run_demo.py --bundle safetraj-sql-demo-data-v3.zip")
     if not catalog.is_file() and (current.is_symlink() or (current.exists() and (not current.is_dir() or any(current.iterdir())))):
         raise ValueError(f"Data directory is occupied: {current}")
 
@@ -74,7 +74,7 @@ def prepare(bundle, url):
                 previous = json.loads(installed.read_bytes()).get("database_sha256")
                 if previous and previous == report.get("database_sha256"):
                     return True
-            raise ValueError("A different dataset is already installed. Add --data-dir data-v2 to install this bundle separately.")
+            raise ValueError("A different dataset is already installed. Add --data-dir data-v3 to install this bundle separately.")
 
         if already_installed():
             return
@@ -100,7 +100,7 @@ def main():
     source.add_argument("--download-url", metavar="URL")
     parser.add_argument("--host", default=os.environ.get("SAFETRAJ_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=os.environ.get("PORT", "8000"))
-    parser.add_argument("--lang", choices=("en", "zh"), default="zh")
+    parser.add_argument("--lang", choices=("en", "zh"), default="en", help="Interface language (default: en).")
     parser.add_argument("--data-dir", type=Path, help="Use a separate directory for data/current.")
     parser.add_argument("--open", action="store_true", help="Open the workbench in a browser.")
     args = parser.parse_args()

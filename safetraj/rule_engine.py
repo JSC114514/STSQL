@@ -269,7 +269,7 @@ def run_query(conn, rule: PolicyQuery | dict) -> dict:
     return {
         "scope": {**task, "language_instruction": task["task_prompt"], "total_episodes": len(episodes)},
         "combinator": rule.combinator, "classified_count": classified, "full_obs_episodes": full_obs,
-        "sql_where_baseline_summary": sql_where, "naive_baseline_summary": naive, "p2_recovery": recovery, "safety_sql_text": safety_sql,
+        "sql_where_baseline_summary": sql_where, "naive_baseline_summary": naive, "baseline_comparison": recovery, "safety_sql_text": safety_sql,
         "rule_snapshot": snapshot, "rule_version_hash": fingerprint, "safety_sql": safety_sql, "sql_ms": sql_time,
         "query_meta": {"rule_version_hash": fingerprint, "strategy": rule.strategy, "geometry_mode": rule.geometry_mode,
                        "strategy_sql_ms": max(0.0, sql_time - l2_ms), "combinator": rule.combinator,

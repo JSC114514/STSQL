@@ -206,7 +206,7 @@ html[lang=en] .funnel-grid span { font-size:10px; white-space:normal; }
 .tone-H{background:#fbedeb;color:#a02d26}.tone-U{background:#f7f0dc;color:#795b0d}.tone-S{background:#e7f4ed;color:#216146}
 .verdict-measure{padding:0 12px;color:var(--muted);font-size:12px;border-right:1px solid var(--line)}
 .verdict-measure b{font:620 15px/1 var(--mono);color:var(--ink)}
-.p2-recovery{margin:auto 0 auto auto;padding:5px 9px;border:1px solid #a8c7df;background:#edf5fa;color:#224b69;border-radius:3px;font-size:13px;white-space:nowrap}
+.baseline-comparison{margin:auto 0 auto auto;padding:5px 9px;border:1px solid #a8c7df;background:#edf5fa;color:#224b69;border-radius:3px;font-size:13px;white-space:nowrap}
 .clause-strip{display:flex;align-items:center;gap:9px;background:#fff;border-top:1px solid var(--line);padding:0 15px;overflow:auto;white-space:nowrap;scrollbar-width:thin}
 .strip-key{font-size:11px;letter-spacing:.02em;color:var(--muted);flex:none;border-right:1px solid var(--line);padding-right:10px}
 .clause-formula{font:500 13px var(--mono);white-space:nowrap}

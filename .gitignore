@@ -32,10 +32,13 @@ libero_*_no_noops/
 *.log
 *.sbatch
 /scripts/*
-!/scripts/fetch_stage5_fmb.py
-!/scripts/requirements-stage5.txt
+!/scripts/fetch_fmb_subset.py
+!/scripts/requirements-ingest.txt
+!/scripts/evaluation/
 /data_release.json
-/docs/
+/docs/*
+!/docs/evaluation.md
+!/docs/latency_trials.csv
 /screenshots/
 **/screenshots*/
 /SafeTraj-SQL-项目交接.md

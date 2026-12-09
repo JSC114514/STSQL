@@ -1,7 +1,7 @@
 """Fetch the pinned FMB subset. FFmpeg seeks into the two packed AV1 streams.
 
-CPU build dependencies: pip install -r scripts/requirements-stage5.txt
-Run from the checkout: python scripts/fetch_stage5_fmb.py --staging data/stage5_staging
+CPU build dependencies: pip install -r scripts/requirements-ingest.txt
+Run from the checkout: python scripts/fetch_fmb_subset.py --staging data/fmb-subset
 Use --endpoint or HF_ENDPOINT for a compatible Hugging Face mirror.
 """
 import argparse

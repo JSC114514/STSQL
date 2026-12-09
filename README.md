@@ -1,110 +1,136 @@
-# SafeTraj-SQL
+# STSQL: Safety Auditing for an Embodied Trajectory Database
 
-**English** | [中文](README_zh.md)
+**English** · [简体中文](README_zh.md)
 
-SafeTraj-SQL queries archived robot demonstrations by task, position and
-sensor readings. Draw a region, set a force limit, and inspect the camera
-frames where both conditions hold. A missing sensor reading can leave a
-decision open even when the task succeeded.
+![Python 3.10–3.12](https://img.shields.io/badge/Python-3.10%E2%80%933.12-3776AB)
+![DuckDB 1.4.3](https://img.shields.io/badge/DuckDB-1.4.3-444444)
+[![MIT License](https://img.shields.io/badge/License-MIT-26734D)](LICENSE)
 
-![Interactive trajectory review with synchronized camera and sensor evidence](assets/workbench.png)
+SafeTraj-SQL is the repository for STSQL, a relational system for auditing recorded robot demonstrations.
+STSQL queries spatial and force conditions at the same time step, then classifies each episode as Review (H), Unknown (U), or Pass (S).
+Reviewers can inspect the synchronized evidence, override a verdict, and export a manifest that references the original recording.
 
-## Run locally
+## Demo Video
 
-1. Clone the repository and enter the checkout.
+The 4 min 41 s walkthrough follows one measured-force assembly and one missing-force trajectory.
+The two editions share English narration. One has English and Chinese subtitles, and one has no subtitles.
+The offline data bundle is available from [GitHub Releases](https://github.com/JSC114514/SafeTraj-SQL/releases/tag/demo-data-v3).
 
-   ```sh
-   git clone https://github.com/JSC114514/SafeTraj-SQL.git
-   cd SafeTraj-SQL
-   ```
+<!-- After uploading the video, replace VIDEO_TAG in this download link and make it visible:
+     [Download the clean MP4](https://github.com/JSC114514/SafeTraj-SQL/releases/download/VIDEO_TAG/STSQL-demo-v8.6-no-subs.mp4).
+     Drag STSQL-demo-v8.6-preview-720p.mp4 into the GitHub Markdown editor on the next line for inline playback. -->
 
-2. For an offline launch, place `safetraj-sql-demo-data-v3.zip` beside `run_demo.py`.
-   Use the supplied archive, or get it from the repository's release assets
-   when available. Leave the file zipped. [v3 release](https://github.com/JSC114514/SafeTraj-SQL/releases/tag/demo-data-v3)
+## System Architecture
 
-3. In a Python 3.10–3.12 environment, install the dependencies and launch.
+![STSQL storage, three-valued query engine and interactive workbench](assets/architecture.png)
 
-   ```sh
-   python -m pip install -r requirements-demo.txt
-   python run_demo.py --bundle safetraj-sql-demo-data-v3.zip --lang en --open
-   ```
+| Module | Responsibility and source |
+|---|---|
+| Ingest | Normalize RLDS and LeRobot demonstrations into episodes and steps. [Adapters](safetraj/adapters/) |
+| Storage & Catalog | Resolve task scopes and identify the channels recorded by each archive. [Catalog](safetraj/catalog.py) |
+| 3VL Query Engine | Combine step predicates and aggregate their evidence into episode verdicts. [Rule engine](safetraj/rule_engine.py) |
+| Audit & Export | Review video and sensor traces, record overrides, and export rule-bound decisions. [Workbench](frontend/src/) · [Curation](safetraj/curation.py) |
 
-   After installing the dependencies, you can also download the published v3 bundle and launch in one command.
+## Workbench Preview
 
-   ```sh
-   python run_demo.py --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v3/safetraj-sql-demo-data-v3.zip --lang en --open
-   ```
+| FMB · recorded contact force | LIBERO · missing contact force |
+|:---:|:---:|
+| [![Franka arm, two cameras and aligned force trace](assets/workbench_fmb.png)](assets/workbench_fmb.png) | [![Wine-bottle episode with baseline comparison and human override](assets/workbench_libero.png)](assets/workbench_libero.png) |
+| Episode `000034` reaches 24.1 N inside the box at step 170. | Episode `01/21` retains its machine hit after a human Keep decision. |
 
-The first launch installs the archive into `data/current/`.
-The server prints its local address, normally `http://127.0.0.1:8000`.
-Later, run `python run_demo.py --lang en --open`. Use `Ctrl+C` to stop it.
-For a second installation alongside older data, append `--data-dir data-v3`
-to the installation command and to subsequent launches.
-The server uses the bundled interface in `frontend/dist/`.
-Python and a WebGL-capable browser are sufficient for playback.
+## Quick Start
 
-## What is in the catalog?
+Use Python 3.10–3.12 and a browser with WebGL.
+The launchers install the Python dependencies in a local virtual environment.
+The checkout includes the compiled interface in `frontend/dist/`.
 
-The two archives cover 52 tasks, 3,497 recorded demonstrations, 611,653 steps
-and 358 dual-view videos.
+Clone the code and enter the checkout.
 
-- **LIBERO** contains 1,693 demonstrations and 273,465 steps across 40 simulated tasks.
-  All trajectories have numeric observations. The archive provides 322
-  dual-view videos at 20 fps, including all 36 wine-bottle demonstrations.
-  The 3D tabletop depicts the reference initial state. The camera views
-  show object motion. This archive has no force channel.
-- **FMB** contains 1,804 real Franka demonstrations and 338,188 steps across
-  12 assembly tasks. The guided board 1, object 3 example has 36 side/wrist
-  videos and 6,219 steps. Its other 114 demonstrations have a separate numeric
-  selection. All recordings support 10 fps joint and force playback. The force
-  trace is the norm of the recorded external-force estimate, in newtons.
-  Joint angles animate the arm in its base frame. The marker follows
-  the recorded end effector. The grid provides a metric reference.
-- Source adapters in `safetraj/adapters/` map each dataset to task,
-  episode and frame relations, declare available signals, and preserve
-  the source episode identifiers and sampling rates in DuckDB.
+```sh
+git clone https://github.com/JSC114514/SafeTraj-SQL.git
+cd SafeTraj-SQL
+```
 
-## Four guided queries
+**Linux or macOS** — download the data and open the workbench.
 
-The banner reports **Review H**, **Unknown U** and **Pass S**.
-All four examples use sampled positions; AND requires clauses to hold at the same step.
+```sh
+./start.sh --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v3/safetraj-sql-demo-data-v3.zip --open
+```
 
-1. **Process (LIBERO).** The keep-out region splits the wine task into
-   17 review and 19 pass episodes. Select `01 / 21` and click the interval
-   128–131 to inspect the original camera frames at the crossing.
-2. **Real Force AND (FMB).** Apply the region and a strict 15 N threshold.
-   Eleven episodes enter above the limit. Of the 25 passes, 23 enter
-   below or at the limit and two stay outside. Episode `000034` reaches
-   24.1 N in the region at step 170. Click `000025` to see a pass at 5.9 N.
-3. **Missing OR (LIBERO).** The same spatial evidence establishes 17 hits.
-   The remaining 19 episodes need a force reading to resolve the rule.
-4. **Missing AND (LIBERO).** Staying outside establishes 19 passes.
-   The 17 episodes that enter remain unknown because force was not recorded.
+**Windows PowerShell** — from the same checkout.
 
-## Review and export
+```powershell
+.\start.ps1 --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v3/safetraj-sql-demo-data-v3.zip --open
+```
 
-Select an interval or click the trace to move the cameras, arm and cursor
-to the same sample. In the force view, shading marks samples inside the region
-and red points mark simultaneous hits. Click the in-zone peak to inspect it.
-Change the threshold and press Enter or leave the field to rerun the query.
+**Offline ZIP** — install the dependencies before disconnecting.
+Place the unopened bundle beside `run_demo.py` and use the prepared Python environment.
 
-Select **Keep** or **Exclude** to record a decision. **OVR** marks a human
-override of the machine verdict. **Export manifest** downloads a JSON record
-with the dataset, rule, step intervals and review decisions.
-Media stay in the installed data directory.
+```sh
+python -m pip install -r requirements-demo.txt
+python run_demo.py --bundle safetraj-sql-demo-data-v3.zip --open
+```
 
-## Source and license
+The default address is [http://127.0.0.1:8000](http://127.0.0.1:8000).
+The workbench opens in English. Add `--lang zh` for Chinese or `--port 8010` to select another port.
+Once the bundle is installed in `data/current/`, restart with `python run_demo.py --open` in the same environment.
 
-The server is in `safetraj/`; the React workbench is in `frontend/src/`.
-The MIT license applies to the workbench code. The original projects
-document their data collection and distribution terms.
-[License](LICENSE) · [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) · [OpenVLA data preparation](https://github.com/openvla/openvla/blob/main/experiments/robot/libero/regenerate_libero_dataset.py) · [FMB recordings](https://huggingface.co/datasets/robot-lev/fmb_multi)
+## Guided Walkthrough & Archive
 
-## Citation
+**1. FMB real-robot assembly.** Select **Real Force AND (FMB)** for board 1, object 3.
+The end effector must enter the box and exceed 15 N at the same step.
+Episode `000034` reaches 24.1 N at step 170. Episode `000025` peaks at 5.9 N inside the box and passes.
+Raise the limit to 25 N to clear all 11 hits, then restore 15 N.
+Open **SQL Inspector** to compare Full Scan and Summary Pruning on the same evidence intervals.
+
+**2. LIBERO missing force.** Select **Missing AND (LIBERO)** for Wine Bottle on Rack.
+Episode `01/21` enters the box at steps 128–131. Its missing force leaves the AND verdict U.
+Episode `00/01` stays outside and passes. Change only AND to OR. The observed crossing now makes `01/21` H.
+Across these 36 episodes, STSQL recovers 17 hits from Reject-All and blocks 19 unverified passes from the SQL WHERE complement.
+Review both cameras, click **Keep**, and export the manifest. **KEEP / OVR** records the decision alongside H.
+
+The archive contains **52 tasks, 3,497 episodes, 611,653 steps and 358 dual-view videos**.
+LIBERO contributes 40 tasks, 1,693 episodes and 322 videos. FMB contributes 12 physical tasks, 1,804 episodes and 36 videos.
+
+## Key Results
+
+Each rule uses the first task-specific closed box and a force threshold of 15 N.
+E counts eligible episodes. H/U/S count confirmed hits, unknowns, and passes under that rule.
+The last two columns use all episodes in the named archive as the denominator.
+
+| Archive and rule | E | H / U / S | WHERE leaks blocked | Verdicts recovered vs. Reject-All |
+|---|---:|---:|---:|---:|
+| FMB · Box AND Force | 1,804 | 275 / 0 / 1,529 | 0 (0.0%) | 0 (0.0%) |
+| LIBERO · Box AND Force | 1,693 | 0 / 879 / 814 | 879 (51.9%) | 814 passes (48.1%) |
+| LIBERO · Box OR Force | 1,693 | 879 / 814 / 0 | 814 (48.1%) | 879 hits (51.9%) |
+
+On FMB, 1,393 of 338,188 steps met both conditions, a **99.6% reduction** in candidate review frames.
+
+- **Exactness & Alignment.** All 410 configurations matched across Full Scan, Summary Pruning and independent scalar verification, with zero symmetric difference. Maximum 3D scene alignment error was 0.08 mm.
+- **Latency & Million-Step Scaling.** Default single-task Full Scan p95 was <39.2 ms on LIBERO and <46.1 ms on FMB. Pruned batch p95 was 106.1 ms over all 3,497 episodes. On a separate 10,000-episode, 1.62M-step workload, an in-database SEMI JOIN reduced median latency by 88.9% (675.9 → 75.3 ms).
+- **Zero-Copy Curation.** JSON manifests occupied 28–131 kB, over 99.99% smaller than the 10.2 GB of referenced source shards, while preserving rule hashes, verdicts and human overrides.
+
+Full experimental methodology, per-rule breakdowns, and scaling benchmarks are documented in [docs/evaluation.md](docs/evaluation.md).
+
+## Repository Layout, License & Citation
+
+| Path | Contents |
+|---|---|
+| `safetraj/` | Data adapters, embedded database queries, API and review ledger |
+| `frontend/src/`, `frontend/dist/` | React workbench and prebuilt browser assets |
+| `scripts/evaluation/` | Reproducible archive checks, frozen boxes and CPU benchmarks |
+| `assets/`, `docs/` | Paper figure, workbench screenshots and evaluation |
+| `start.sh`, `start.ps1`, `run_demo.py` | Launchers and offline bundle installer |
+
+The code is released under the [MIT License](LICENSE).
+The source projects document data collection, preparation and their respective terms.
+[LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) · [OpenVLA LIBERO preparation](https://github.com/openvla/openvla/blob/main/experiments/robot/libero/regenerate_libero_dataset.py) · [FMB data](https://huggingface.co/datasets/robot-lev/fmb_multi)
 
 ```bibtex
-@misc{safetrajsql,
-  title = {{SafeTraj-SQL}},
-  url   = {https://github.com/JSC114514/SafeTraj-SQL}
+@misc{stsql2026,
+  author = {Cai, Jiasheng and Li, Xidong and Fan, Jiluan and Pang, Shuchao},
+  title  = {{STSQL}: Safety Auditing for an Embodied Trajectory Database},
+  year   = {2026},
+  url    = {https://github.com/JSC114514/SafeTraj-SQL}
 }
 ```

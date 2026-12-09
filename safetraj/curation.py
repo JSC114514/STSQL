@@ -202,7 +202,7 @@ def manifest(path, dataset, collection, result):
         "combinator": result["rule_snapshot"]["combinator"],
         "naive_baseline_summary": result["naive_baseline_summary"],
         "sql_where_baseline_summary":result["sql_where_baseline_summary"],
-        "p2_recovery": result["p2_recovery"],
+        "baseline_comparison": result["baseline_comparison"],
         "media_lifecycle_note": MEDIA_LIFECYCLE,
         "decision_semantics": ("S/H/U counts use the active rule. Each decision uses its recorded rule. "
                                "An explicit keep/exclude that differs from S→keep, H→exclude or U→pending "

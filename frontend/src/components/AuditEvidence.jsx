@@ -4,7 +4,7 @@ import {useLanguage,useText,zoneLabel} from './locale';
 const verdictLabels={H:'送审 H',U:'待定 U',S:'通过 S'};
 
 function recoveryText(result,lang) {
-  const {recovered_hits:h,recovered_passes:s,prevented_silent_passes:leaks}=result.p2_recovery;
+  const {recovered_hits:h,recovered_passes:s,prevented_silent_passes:leaks}=result.baseline_comparison;
   const parts=[];
   if(h)parts.push(lang==='en'?'+'+h+' hits':'多查实 '+h+' 条送审');
   if(s)parts.push(lang==='en'?'+'+s+' passes':'多放行 '+s+' 条合规');
@@ -36,7 +36,7 @@ export function VerdictBanner({result}) {
     <div className="verdict-measure"><span>{t('去重命中步')}</span><b>{f?.hit_frames??'—'}</b></div>
     <div className="verdict-measure"><span>{t('复核帧缩减率')}</span><b data-testid="review-ratio">
       {f?.review_frame_reduction_ratio==null?'—':(100*f.review_frame_reduction_ratio).toFixed(1)+'%'}</b></div>
-    {comparison && <strong className="p2-recovery" data-testid="p2-recovery">{comparison}</strong>}
+    {comparison && <strong className="baseline-comparison" data-testid="baseline-comparison">{comparison}</strong>}
   </section>;
 }
 
@@ -51,16 +51,17 @@ function clauseName(clause,rule,lang,t) {
 }
 
 function clauseText(clause,rule,lang,t,jointStep) {
+  const displayStatus=clause.status==='?'?'u':clause.status;
   const ranges=clause.hit_intervals||[];
   const first=jointStep==null?ranges[0]:ranges.find(i=>i.start_step<=jointStep && jointStep<=i.end_step);
   let evidence='';
   if(clause.status==='T' && first){
     const range=first.start_step===first.end_step?String(first.start_step):first.start_step+'–'+first.end_step;
     evidence=lang==='en'?'steps '+range:range+' 步';
-  }else if(clause.status==='?' && clause.missing_signals?.length){
+  }else if(displayStatus==='u' && clause.missing_signals?.length){
     evidence=(lang==='en'?'missing ':'缺 ')+clause.missing_signals.join(', ');
   }
-  return '['+clauseName(clause,rule,lang,t)+': '+clause.status+(evidence?' · '+evidence:'')+']';
+  return '['+clauseName(clause,rule,lang,t)+': '+displayStatus+(evidence?' · '+evidence:'')+']';
 }
 
 export function ClauseStrip({selected,rule,step}) {
