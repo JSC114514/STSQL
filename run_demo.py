@@ -50,7 +50,7 @@ def prepare(bundle, url):
     if catalog != current / DATABASE:
         raise ValueError(f"To install a bundle, unset SAFETRAJ_DB and choose --data-dir. Configured database: {catalog}")
     if not bundle and not url:
-        raise ValueError("Data missing. Run python run_demo.py --bundle safetraj-sql-demo-data-v3.zip")
+        raise ValueError("Data missing. Run python run_demo.py --bundle stsql-demo-data.zip")
     if not catalog.is_file() and (current.is_symlink() or (current.exists() and (not current.is_dir() or any(current.iterdir())))):
         raise ValueError(f"Data directory is occupied: {current}")
 

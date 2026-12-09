@@ -10,10 +10,9 @@
 
 ## 演示视频
 
-4 分 41 秒的演示依次展示真机装配与仿真档案缺力的案例。两版使用相同的英文旁白，分别配中英双语字幕和无字幕画面。[GitHub Releases · 离线演示数据](https://github.com/JSC114514/SafeTraj-SQL/releases/tag/demo-data-v3)
+[在 YouTube 上观看 STSQL 演示](https://www.youtube.com/watch?v=7SM6nWipp4M)
 
-<!-- 发布视频后，将下列直链中的 VIDEO_TAG 换为实际标签并显示链接：
-     https://github.com/JSC114514/SafeTraj-SQL/releases/download/VIDEO_TAG/STSQL-demo-v8.6-no-subs.mp4 。将 STSQL-demo-v8.6-preview-720p.mp4 拖到 GitHub Markdown 编辑器的下一行即可嵌入播放器。 -->
+视频依次展示 FMB 真机装配的力阈值审核，以及 LIBERO 缺力时的三值判定。
 
 ## 系统架构
 
@@ -45,20 +44,20 @@ cd SafeTraj-SQL
 **Linux 或 macOS**，一行下载数据并打开工作台。
 
 ```sh
-./start.sh --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v3/safetraj-sql-demo-data-v3.zip --open
+./start.sh --download-url https://github.com/JSC114514/STSQL/releases/latest/download/stsql-demo-data.zip --open
 ```
 
 **Windows PowerShell**，在同一工程目录运行。
 
 ```powershell
-.\start.ps1 --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v3/safetraj-sql-demo-data-v3.zip --open
+.\start.ps1 --download-url https://github.com/JSC114514/STSQL/releases/latest/download/stsql-demo-data.zip --open
 ```
 
 **离线 ZIP**，断网前安装好依赖，将未解压的数据包放在 `run_demo.py` 旁，然后使用已准备好的 Python 环境。
 
 ```sh
 python -m pip install -r requirements-demo.txt
-python run_demo.py --bundle safetraj-sql-demo-data-v3.zip --open
+python run_demo.py --bundle stsql-demo-data.zip --open
 ```
 
 默认地址是 [http://127.0.0.1:8000](http://127.0.0.1:8000)，界面默认使用英文。加 `--lang zh` 可切换中文，`--port 8010` 可修改端口。数据安装到 `data/current/` 后，在同一环境运行 `python run_demo.py --open` 即可再次打开。

@@ -14,13 +14,9 @@ Code and reproducible demo data: <https://github.com/JSC114514/SafeTraj-SQL>.
 
 ## Demo Video
 
-The 4 min 41 s walkthrough follows one measured-force assembly and one missing-force trajectory.
-The two editions share English narration. One has English and Chinese subtitles, and one has no subtitles.
-The offline data bundle is available from [GitHub Releases](https://github.com/JSC114514/SafeTraj-SQL/releases/tag/demo-data-v3).
+[Watch the STSQL demo on YouTube](https://www.youtube.com/watch?v=7SM6nWipp4M)
 
-<!-- After uploading the video, replace VIDEO_TAG in this download link and make it visible:
-     [Download the clean MP4](https://github.com/JSC114514/SafeTraj-SQL/releases/download/VIDEO_TAG/STSQL-demo-v8.6-no-subs.mp4).
-     Drag STSQL-demo-v8.6-preview-720p.mp4 into the GitHub Markdown editor on the next line for inline playback. -->
+The walkthrough follows a real-robot force audit in FMB and a missing-force audit in LIBERO.
 
 ## System Architecture
 
@@ -56,13 +52,13 @@ cd SafeTraj-SQL
 **Linux or macOS** — download the data and open the workbench.
 
 ```sh
-./start.sh --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v3/safetraj-sql-demo-data-v3.zip --open
+./start.sh --download-url https://github.com/JSC114514/STSQL/releases/latest/download/stsql-demo-data.zip --open
 ```
 
 **Windows PowerShell** — from the same checkout.
 
 ```powershell
-.\start.ps1 --download-url https://github.com/JSC114514/SafeTraj-SQL/releases/download/demo-data-v3/safetraj-sql-demo-data-v3.zip --open
+.\start.ps1 --download-url https://github.com/JSC114514/STSQL/releases/latest/download/stsql-demo-data.zip --open
 ```
 
 **Offline ZIP** — install the dependencies before disconnecting.
@@ -70,7 +66,7 @@ Place the unopened bundle beside `run_demo.py` and use the prepared Python envir
 
 ```sh
 python -m pip install -r requirements-demo.txt
-python run_demo.py --bundle safetraj-sql-demo-data-v3.zip --open
+python run_demo.py --bundle stsql-demo-data.zip --open
 ```
 
 The default address is [http://127.0.0.1:8000](http://127.0.0.1:8000).
