@@ -10,7 +10,7 @@
 We demonstrate STSQL, a DuckDB-backed relational system combining format adapters, a capability catalog, an end-to-end Strong Kleene three-valued query engine, and a review workbench.
 We evaluate STSQL on 3,497 episodes and 611,653 steps from real-robot FMB recordings and simulated LIBERO demonstrations.
 On LIBERO, the box-or-force rule confirms 879 of 1,693 episodes as hits from position alone, recovering 51.9% of the archive relative to blanket rejection.
-Code and reproducible demo data: <https://github.com/JSC114514/SafeTraj-SQL>.
+Code and reproducible demo data: <https://github.com/JSC114514/STSQL>.
 
 ## Demo Video
 
@@ -45,8 +45,8 @@ The checkout includes the compiled interface in `frontend/dist/`.
 Clone the code and enter the checkout.
 
 ```sh
-git clone https://github.com/JSC114514/SafeTraj-SQL.git
-cd SafeTraj-SQL
+git clone https://github.com/JSC114514/STSQL.git
+cd STSQL
 ```
 
 **Linux or macOS** — download the data and open the workbench.
@@ -130,6 +130,6 @@ The source projects document data collection, preparation and their respective t
   author = {Cai, Jiasheng and Li, Xidong and Fan, Jiluan and Pang, Shuchao},
   title  = {{STSQL}: Safety Auditing for an Embodied Trajectory Database},
   year   = {2026},
-  url    = {https://github.com/JSC114514/SafeTraj-SQL}
+  url    = {https://github.com/JSC114514/STSQL}
 }
 ```

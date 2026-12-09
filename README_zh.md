@@ -6,7 +6,7 @@
 ![DuckDB 1.4.3](https://img.shields.io/badge/DuckDB-1.4.3-444444)
 [![MIT License](https://img.shields.io/badge/License-MIT-26734D)](LICENSE)
 
-**摘要。** 可靠的具身智能体需要高质量的训练轨迹，但现有数据档案大多只提供粗粒度的任务成功标签，各数据集记录的物理传感信号也不一致。STSQL 是一个基于 DuckDB 的关系系统，整合了格式适配器、观测能力目录、端到端的强 Kleene 三值查询引擎和审核工作台。我们使用来自真机 FMB 和仿真 LIBERO 的 3,497 条轨迹、611,653 个采样步评估 STSQL。在 LIBERO 上，禁区与受力条件采用 OR 连接时，仅凭位置即可确认 1,693 条轨迹中的 879 条命中。相对于缺测时一律拒判的基线，这挽回了全库 51.9% 的轨迹判定。代码与可复现演示数据见 [GitHub 仓库](https://github.com/JSC114514/SafeTraj-SQL)。
+**摘要。** 可靠的具身智能体需要高质量的训练轨迹，但现有数据档案大多只提供粗粒度的任务成功标签，各数据集记录的物理传感信号也不一致。STSQL 是一个基于 DuckDB 的关系系统，整合了格式适配器、观测能力目录、端到端的强 Kleene 三值查询引擎和审核工作台。我们使用来自真机 FMB 和仿真 LIBERO 的 3,497 条轨迹、611,653 个采样步评估 STSQL。在 LIBERO 上，禁区与受力条件采用 OR 连接时，仅凭位置即可确认 1,693 条轨迹中的 879 条命中。相对于缺测时一律拒判的基线，这挽回了全库 51.9% 的轨迹判定。代码与可复现演示数据见 [GitHub 仓库](https://github.com/JSC114514/STSQL)。
 
 ## 演示视频
 
@@ -37,8 +37,8 @@
 使用 Python 3.10–3.12 和支持 WebGL 的浏览器。启动脚本会创建虚拟环境并安装 Python 依赖。仓库已内置编译好的 `frontend/dist/`。
 
 ```sh
-git clone https://github.com/JSC114514/SafeTraj-SQL.git
-cd SafeTraj-SQL
+git clone https://github.com/JSC114514/STSQL.git
+cd STSQL
 ```
 
 **Linux 或 macOS**，一行下载数据并打开工作台。
@@ -107,6 +107,6 @@ FMB 的 338,188 个采样步中有 1,393 步同时满足两个条件，候选复
   author = {Cai, Jiasheng and Li, Xidong and Fan, Jiluan and Pang, Shuchao},
   title  = {{STSQL}: Safety Auditing for an Embodied Trajectory Database},
   year   = {2026},
-  url    = {https://github.com/JSC114514/SafeTraj-SQL}
+  url    = {https://github.com/JSC114514/STSQL}
 }
 ```
