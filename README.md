@@ -14,7 +14,7 @@ Code and reproducible demo data: <https://github.com/JSC114514/STSQL>.
 
 ## Demo Video
 
-[Watch the STSQL demo on YouTube](https://www.youtube.com/watch?v=7SM6nWipp4M)
+[Watch the STSQL demo on YouTube](https://youtu.be/LLEN3QJGlt0)
 
 The walkthrough follows a real-robot force audit in FMB and a missing-force audit in LIBERO.
 

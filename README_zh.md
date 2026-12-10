@@ -10,7 +10,7 @@
 
 ## 演示视频
 
-[在 YouTube 上观看 STSQL 演示](https://www.youtube.com/watch?v=7SM6nWipp4M)
+[在 YouTube 上观看 STSQL 演示](https://youtu.be/LLEN3QJGlt0)
 
 视频依次展示 FMB 真机装配的力阈值审核，以及 LIBERO 缺力时的三值判定。
 
