@@ -16,7 +16,7 @@ Board 1, object 3 has two FMB query scopes. One holds 36 video-backed demonstrat
 
 The scaling run used Python 3.12.9 and DuckDB 1.4.3 on an Intel Xeon Platinum 8368Q CPU (2.60 GHz). The real-archive timing log records the DuckDB version, thread count, warmups and individual measurements. GPU acceleration is unnecessary for these queries.
 
-The joint DuckDB file occupies **89,927,680 bytes (89.9 MB)**. The installed runtime assets occupy 389.3 MB. The portable ZIP occupies **338,606,155 bytes (338.6 MB)** and includes numeric observations, reference scene and robot assets, and the 358 existing dual-view videos. File sizes use decimal units. [Data release](https://github.com/JSC114514/SafeTraj-SQL/releases/tag/demo-data-v3)
+The joint DuckDB file occupies **89,927,680 bytes (89.9 MB)**. The installed runtime assets occupy 389.3 MB. The portable ZIP occupies **338,606,155 bytes (338.6 MB)** and includes numeric observations, reference scene and robot assets, and the 358 existing dual-view videos. File sizes use decimal units. [Data release](https://github.com/JSC114514/STSQL/releases/tag/demo-data-v3)
 
 ## Full-archive three-valued auditing results
 

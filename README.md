@@ -6,11 +6,13 @@
 ![DuckDB 1.4.3](https://img.shields.io/badge/DuckDB-1.4.3-444444)
 [![MIT License](https://img.shields.io/badge/License-MIT-26734D)](LICENSE)
 
-**Abstract.** Reliable embodied agents require clean training trajectories, yet existing archives mostly provide coarse task-success labels and inconsistent physical sensors.
-We demonstrate STSQL, a DuckDB-backed relational system combining format adapters, a capability catalog, an end-to-end Strong Kleene three-valued query engine, and a review workbench.
-We evaluate STSQL on 3,497 episodes and 611,653 steps from real-robot FMB recordings and simulated LIBERO demonstrations.
-On LIBERO, the box-or-force rule confirms 879 of 1,693 episodes as hits from position alone, recovering 51.9% of the archive relative to blanket rejection.
-Code and reproducible demo data: <https://github.com/JSC114514/STSQL>.
+**Abstract.** Reliable embodied agents require clean demonstration data, yet robot archives mostly offer coarse task-success labels and uneven sensors.
+When force is missing, SQL WHERE filters drop unknown results, leaking unverified runs or forcing blanket rejection.
+We demonstrate STSQL, a DuckDB-backed auditing and cleaning system with format adapters, a sensor catalog, a Strong Kleene three-valued query engine, and a review workbench.
+On real-robot FMB and simulated LIBERO, STSQL passes all 410 checks and finishes pruned full-archive audits in 106.1 ms at p95.
+On FMB, same-step rules remove 874 false alarms; on force-free LIBERO, three-valued auditing blocks silent leaks while resolving roughly half the archive from 3D motion alone.
+Attendees tune force limits, switch connectors, inspect synced 3D and video evidence, log overrides, and export cleaned training manifests.
+Code, demo data, and video: <https://github.com/JSC114514/STSQL>.
 
 ## Demo Video
 
@@ -92,21 +94,20 @@ LIBERO contributes 40 tasks, 1,693 episodes and 322 videos. FMB contributes 12 p
 
 ## Key Results
 
-Each rule uses the first task-specific closed box and a force threshold of 15 N.
-E counts eligible episodes. H/U/S count confirmed hits, unknowns, and passes under that rule.
-The last two columns use all episodes in the named archive as the denominator.
+Each rule combines a task-specific 3D keep-out box with a force threshold of 15 N. E is the number of audited episodes in that archive. All percentages use E as the denominator.
+H, U and S are the shares of hits, unknowns and passes under the rule on recorded samples. *Leaks blocked* counts unknowns that the SQL WHERE complement would pass. *Recovered* counts episodes with a definite hit or pass that blanket rejection would discard.
 
-| Archive and rule | E | H / U / S | WHERE leaks blocked | Verdicts recovered vs. Reject-All |
-|---|---:|---:|---:|---:|
-| FMB · Box AND Force | 1,804 | 275 / 0 / 1,529 | 0 (0.0%) | 0 (0.0%) |
-| LIBERO · Box AND Force | 1,693 | 0 / 879 / 814 | 879 (51.9%) | 814 passes (48.1%) |
-| LIBERO · Box OR Force | 1,693 | 879 / 814 / 0 | 814 (48.1%) | 879 hits (51.9%) |
+| Archive and rule | E | H | U | S | Leaks blocked | Recovered |
+|---|---:|---:|---:|---:|---:|---:|
+| FMB · Box AND Force | 1,804 | 15.2% | 0.0% | 84.8% | 0.0% | 0.0% |
+| LIBERO · Box AND Force | 1,693 | 0.0% | 51.9% | 48.1% | 51.9% | 48.1% |
+| LIBERO · Box OR Force | 1,693 | 51.9% | 48.1% | 0.0% | 48.1% | 51.9% |
 
-Separate episode-level box and force checks flag 1,149 FMB episodes. Requiring both conditions at the same recorded step flags 275.
-On FMB, 1,393 of 338,188 steps met both conditions, a **99.6% reduction** in candidate review frames.
+On FMB, independent checks flag 1,149 episodes. Requiring both conditions at the same step isolates 275 hits and removes 874 false alarms. Review covers 1,393 of 338,188 recorded steps (0.4%), a 99.6% reduction.
+On LIBERO, 814 of 1,693 episodes stay outside the box and pass under AND. Under OR, the other 879 episodes are confirmed hits from position alone.
 
-- **Exactness & Alignment.** All 410 configurations matched across Full Scan, Summary Pruning and independent scalar verification, with zero symmetric difference. Maximum 3D scene alignment error was 0.08 mm.
-- **Latency & Million-Step Scaling.** Full Scan SQL execution and fetch took 39.2 ms at p95 on the 36-episode LIBERO wine-bottle task and 36.7 ms on the 36-episode FMB assembly task. Pruned batch p95 was 106.1 ms over all 3,497 episodes. On a separate 10,000-episode, 1.62M-step workload, an in-database SEMI JOIN reduced median latency by 88.9% (675.9 → 75.3 ms).
+- **Exactness & Alignment.** All 410 configurations matched across Full Scan, Summary Pruning and independent scalar verification, with zero symmetric difference. Across the 40 static LIBERO reference scenes, maximum alignment error was 0.08 mm.
+- **Latency & Million-Step Scaling.** Full Scan SQL execution and fetch took 39.2 ms at p95 on the 36-episode LIBERO wine-bottle task and 36.7 ms on the 36-episode FMB assembly task. Pruned batch p95 was 106.1 ms over all 3,497 episodes. On a separate 1.62M-step, 10,000-episode workload (1,693 recorded and 8,307 derived), the in-database SEMI JOIN reduced median latency by 34.1% relative to full scan for a two-box segment query (136.0 → 89.7 ms), and by 88.9% relative to Python-bound candidate IDs for a single-box point query (675.9 → 75.3 ms).
 - **Zero-Copy Curation.** JSON manifests occupied 28–131 kB, over 99.99% smaller than the 10.2 GB of referenced source shards, while preserving rule hashes, verdicts and human overrides.
 
 Full experimental methodology, per-rule breakdowns, and scaling benchmarks are documented in [docs/evaluation.md](docs/evaluation.md).
@@ -127,7 +128,7 @@ The source projects document data collection, preparation and their respective t
 
 ```bibtex
 @misc{stsql2026,
-  author = {Cai, Jiasheng and Li, Xidong and Fan, Jiluan and Pang, Shuchao},
+  author = {Cai, Jiasheng and Li, Xidong and Fan, Jiluan and Li, Bing and Lu, Zhigang and Pang, Shuchao},
   title  = {{STSQL}: Safety Auditing for an Embodied Trajectory Database},
   year   = {2026},
   url    = {https://github.com/JSC114514/STSQL}
